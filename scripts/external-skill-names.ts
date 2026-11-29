@@ -1,7 +1,17 @@
-export function externalSkillName(skillDir: string, frontmatterName?: string): string {
+/**
+ * The installed name (and directory) one skill takes in a host render.
+ *
+ * Hosts that index skills by frontmatter name install `gstack-<skill>` unless
+ * the caller asks for short names (`noPrefix`), which is how a Hermes install
+ * follows the `skill_prefix` choice (`./setup --no-prefix`). Always-prefixed
+ * skills (discover-skills.PREFIXED_SKILLS) and skills already named `gstack-*`
+ * keep their prefix in both modes, and the root stays `gstack`.
+ */
+export function externalSkillName(skillDir: string, frontmatterName?: string, noPrefix = false, alwaysPrefixed: readonly string[] = []): string {
   if (skillDir === '.' || skillDir === '') return 'gstack';
   const baseName = frontmatterName && frontmatterName !== skillDir ? frontmatterName : skillDir;
   if (baseName.startsWith('gstack-')) return baseName;
+  if (noPrefix && !alwaysPrefixed.includes(baseName)) return baseName;
   return `gstack-${baseName}`;
 }
 

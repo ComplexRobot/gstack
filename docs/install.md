@@ -60,7 +60,11 @@ writing a backup beside the file) only when it changed something.
 
 Run inside OpenClaw, Hermes or a Dot, `./setup` also registers gstack's skills
 with that harness, in the harness's own skills folder, and prints every path
-it wrote. It never does this when `--host` names another host or with
+it wrote. Hermes honours the same `--prefix`/`--no-prefix` choice and the saved
+`skill_prefix` as the Claude install, so it installs `review`, `qa` and the
+rest by default and `gstack-<skill>` under `--prefix`. OpenClaw always keeps
+its `gstack-` folders. It never
+does this when `--host` names another host or with
 `--local`. Turn it off with `./setup --no-harness-auto` or
 `GSTACK_HARNESS_AUTO=0`. Per-harness details, any other harness, and why QM is not available yet: [hosts.md](hosts.md#agent-harnesses).
 

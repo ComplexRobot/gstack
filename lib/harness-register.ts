@@ -72,6 +72,9 @@ export interface Target {
   present: (env: Env, home: string) => boolean;
   /** The harness's own command that lists the skills it sees, and how one skill name shows in its output. */
   listCommand?: (dest: string) => { argv: string[]; env: Env; listed: (name: string) => RegExp };
+  /** This target's installer serves short skill names (`gen-skill-docs --no-prefix`)
+   * and follows the saved `skill_prefix` choice. Hermes only today. */
+  honorsSkillPrefix?: boolean;
 }
 
 const onPath = (bin: string, env: Env) => (env.PATH ?? '').split(path.delimiter).some(d => d && fs.existsSync(path.join(d, bin)));
@@ -90,7 +93,7 @@ export const TARGETS: Record<TargetName, Target> = {
     listCommand: dest => ({ argv: ['openclaw', 'skills', 'list', '--json'], env: { OPENCLAW_STATE_DIR: path.dirname(dest) }, listed: name => new RegExp('"name":\\s*"' + name + '"') }),
   },
   hermes: {
-    name: 'hermes', displayName: 'Hermes', mechanism: 'skill-folder', render: 'host', defaultMode: 'all', modes: ['all'],
+    name: 'hermes', displayName: 'Hermes', mechanism: 'skill-folder', render: 'host', defaultMode: 'all', modes: ['all'], honorsSkillPrefix: true,
     dest: (env, home) => path.join(env.HERMES_HOME || path.join(home, '.hermes'), 'skills', 'gstack'),
     inside: (env, anc) => env.HERMES_AGENT === 'true' || env.AI_AGENT === 'hermes-agent' || ancestorIs(anc, 'hermes'),
     present: (env, home) => onPath('hermes', env) || fs.existsSync(env.HERMES_HOME || path.join(home, '.hermes')),
@@ -234,7 +237,7 @@ function skillDirs(root: string, triggersByName = new Map<string, string[]>()): 
 }
 
 /** The skills a target's payload carries: the host render (made for this checkout as the install root) or the checkout's committed Claude render. */
-export function sourceSkills(target: Target, checkout: string, scratch: string, env: Env = process.env): SkillEntry[] {
+export function sourceSkills(target: Target, checkout: string, scratch: string, env: Env = process.env, skillsPrefix = true): SkillEntry[] {
   const disabled = (readConfigKey('disabled_skills', env) ?? '').replace(/["']/g, '').split(/[\s,]+/)
     .map(n => n.replace(/^\//, '')).filter(n => n && n !== 'gstack' && n !== 'gstack-upgrade').map(n => n.replace(/^gstack-/, '')).map(n => RENAMED_SKILLS[n] ?? n);
   const off = [...unregisteredSkills(), ...disabled];
@@ -242,7 +245,7 @@ export function sourceSkills(target: Target, checkout: string, scratch: string, 
   if (target.render === 'claude') return skillDirs(checkout).filter(s => s.name !== 'gstack' && registered(s));
   const out = path.join(scratch, 'render');
   fs.rmSync(out, { recursive: true, force: true });
-  const r = spawnSync(process.execPath, [...bunIsolationArgs(), 'scripts/gen-skill-docs.ts', '--host', target.name, '--install-root', checkout, '--out-dir', out],
+  const r = spawnSync(process.execPath, [...bunIsolationArgs(), 'scripts/gen-skill-docs.ts', '--host', target.name, '--install-root', checkout, '--out-dir', out, ...(skillsPrefix ? [] : ['--no-prefix'])],
     { cwd: checkout, encoding: 'utf8', timeout: 300_000 });
   if (r.status !== 0) throw new HarnessError('HARNESS_RENDER_FAILED', 'could not render ' + target.name + ' skills: ' + ((r.stderr || r.stdout || '').trim().split('\n').slice(-3).join(' | ')));
   const skills = skillDirs(path.join(out, '.' + target.name, 'skills'), new Map(skillDirs(checkout).map(s => [s.name, s.triggers]))).filter(registered);
@@ -355,6 +358,10 @@ export interface RegisterOptions {
   registry?: boolean;
   /** --start-hook (true) or --no-start-hook (false); otherwise GSTACK_HARNESS_START_HOOK, gstack-config harness_start_hook, then the ledger decide (lib/harness-start-hook.ts). */
   startHook?: boolean;
+  /** Short skill names (--no-prefix) or gstack- names (--prefix); only a
+   * target with honorsSkillPrefix reads it. Undefined: the saved skill_prefix,
+   * else the registration's own choice, else short names. */
+  skillsPrefix?: boolean;
 }
 export interface RegisterResult {
   id: string; target: TargetName; dest: string; mode: SkillsMode;
@@ -395,9 +402,9 @@ function resolveDest(opts: RegisterOptions, id?: string): string | null {
 }
 
 /** Desired files (absolute path -> bytes), the router path, the skill names the harness lists, the skills listed directly beside a router, and the skill count. */
-export function planPayload(opts: RegisterOptions, dest: string, mode: SkillsMode, scratch: string): { files: Map<string, Buffer>; router: string | null; visible: string[]; direct: string[]; skills: number } {
+export function planPayload(opts: RegisterOptions, dest: string, mode: SkillsMode, scratch: string, skillsPrefix = true): { files: Map<string, Buffer>; router: string | null; visible: string[]; direct: string[]; skills: number } {
   const t = opts.target;
-  const skills = sourceSkills(t, opts.checkout, scratch, { ...process.env, ...opts.env, GSTACK_STATE_ROOT: opts.stateRoot });
+  const skills = sourceSkills(t, opts.checkout, scratch, { ...process.env, ...opts.env, GSTACK_STATE_ROOT: opts.stateRoot }, skillsPrefix);
   const files = new Map<string, Buffer>();
   const copyDir = (from: string, to: string) => { for (const f of walkFiles(from)) files.set(path.join(to, path.relative(from, f)), fs.readFileSync(f)); };
   const claudeFiles = (s: SkillEntry, to: string) => {
@@ -437,6 +444,16 @@ function keepEdit(file: string, stamp: string): string {
   const to = file + '.edited-' + stamp;
   fs.renameSync(file, to);
   return to;
+}
+
+/** True when a tree contains one of gstack's kept-edit backups (`.edited-<stamp>`). */
+function holdsKeptBackup(dir: string): boolean {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true }).some(e => {
+      if (e.name.includes('.edited-')) return true;
+      return e.isDirectory() && holdsKeptBackup(path.join(dir, e.name));
+    });
+  } catch { return false; }
 }
 
 /** Refuses a path outside every owned root (the destination, and the start hook's folder), or one reached through a symlink below its root. */
@@ -604,13 +621,32 @@ export function register(opts: RegisterOptions): RegisterResult {
   if (explicit) { assertSafeDest(explicit, opts); assertContextFile(t, explicit); }
   const lfile = ledgerPath(opts.stateRoot, id);
   const prev = readLedger(lfile);
+  // Hermes serves short skill names (setup's --no-prefix default) and can keep
+  // the gstack- prefix when skill_prefix says so. Every other target installs
+  // prefix-named folders, so it never reads the choice.
+  const honorsPrefix = !!t.honorsSkillPrefix;
+  const savedPrefix = honorsPrefix ? readConfigKey('skill_prefix', { ...process.env, ...opts.env, GSTACK_STATE_ROOT: opts.stateRoot }) : null;
+  const skillsPrefix = honorsPrefix
+    ? opts.skillsPrefix ?? (savedPrefix === 'true' || (savedPrefix === null && prev?.meta.prefix === 'true'))
+    : true;
   const hook = hookPlan(opts, dest, prev);
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'gstack-harness-'));
   try {
-    const { files, router, visible, direct, skills } = planPayload(opts, dest, mode, scratch);
+    const { files, router, visible, direct, skills } = planPayload(opts, dest, mode, scratch, skillsPrefix);
     const prevFiles = new Map((prev?.files ?? []).map(f => [f.path, f.sha]));
     const topOf = (p: string) => path.join(dest, path.relative(dest, p).split(path.sep)[0]);
     const owned = new Set([...prevFiles.keys()].filter(p => p.startsWith(dest + path.sep)).map(topOf));
+    // A folder gstack left behind for a kept edit is still ours to install into
+    // on the next mode flip (the edit itself is never deleted). Two sources: the
+    // previous ledger's `left` list, and any folder that holds one of gstack's
+    // `.edited-<stamp>` backups (which covers sections and older ledgers).
+    for (const name of (prev?.meta.left ?? '').split(',').filter(Boolean)) owned.add(path.join(dest, name));
+    if (fs.existsSync(dest)) for (const entry of fs.readdirSync(dest)) {
+      const top = path.join(dest, entry);
+      try {
+        if (fs.lstatSync(top).isDirectory() && holdsKeptBackup(top)) owned.add(top);
+      } catch { /* unreadable entries are not ours */ }
+    }
     for (const top of new Set([...files.keys()].map(topOf))) {
       let st: fs.Stats;
       try { st = fs.lstatSync(top); } catch { continue; }
@@ -648,18 +684,20 @@ export function register(opts: RegisterOptions): RegisterResult {
     }
     const same = prev && prev.meta.mode === mode && prev.meta.names === visible.join(',') && prev.files.length === want.length
       && (prev.meta.context ?? '') === context && prev.blocks.length === blocks.length
+      && (!honorsPrefix || (prev.meta.prefix ?? '') === String(skillsPrefix))
       && blocks.every(b => prev.blocks.some(p => p.path === b.path && p.sha === b.sha && p.pad === b.pad))
       && want.every(w => prevFiles.get(w.path) === w.sha && onDiskSha(w.path) === w.sha)
       && (!hook || ((prev.meta.start_hook ?? 'off') === (hook.on ? 'on' : 'off') && (prev.meta.start_hook_by ?? '') === (hook.by ?? '')));
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const kept: string[] = [];
     let written = 0;
+    let leftTops: string[] = [];
     const released = hook?.prevOn && !hook.on ? sourcedBash(opts.checkout, 'gstack-harness-ledger.sh', 'gstack_harness_hook_release', [lfile], opts.stateRoot, opts.env).stdout.trim() : '';
     if (!same) {
       const dirs = new Set(prev?.dirs ?? []);
       for (const p of files.keys()) for (let d = path.dirname(p); !fs.existsSync(d) && path.dirname(d) !== d; d = path.dirname(d)) dirs.add(d);
       const record = (recorded: typeof want, final: boolean) => writeLedger(lfile, {
-        meta: { id, target: t.name, dest, mode, checkout: opts.checkout, version: opts.version, names: visible.join(','), ...(router ? { router } : {}), ...(context ? { context } : {}),
+        meta: { id, target: t.name, dest, mode, checkout: opts.checkout, version: opts.version, names: visible.join(','), ...(router ? { router } : {}), ...(context ? { context } : {}), ...(honorsPrefix ? { prefix: String(skillsPrefix) } : {}), ...(leftTops.length ? { left: leftTops.join(',') } : {}),
           ...(hook ? { start_hook: hook.on ? 'on' : 'off', ...(hook.by ? { start_hook_by: hook.by } : {}) } : {}), ...(hook?.on ? { hook_profile: hook.profile, hook_root: hook.root, ...(!hook.prevOn || hook.explicit ? { hook_active: 'no' } : prev?.meta.hook_active ? { hook_active: prev.meta.hook_active } : {}) } : !final && prev?.meta.hook_root ? { hook_profile: prev.meta.hook_profile, hook_root: prev.meta.hook_root } : {}) },
         files: recorded, dirs: [...dirs].sort((a, b) => b.length - a.length), blocks,
       });
@@ -673,6 +711,12 @@ export function register(opts: RegisterOptions): RegisterResult {
         if ([...files.keys()].some(p => p.startsWith(dir + path.sep))) continue;
         try { fs.rmdirSync(dir); dirs.delete(dir); } catch {}
       }
+      // Folders kept for an edited or user file stay ours for the next flip.
+      if (fs.existsSync(dest)) leftTops = fs.readdirSync(dest).filter(name => {
+        const top = path.join(dest, name);
+        if (ours.has(top) || !owned.has(top)) return false;
+        try { return fs.lstatSync(top).isDirectory(); } catch { return false; }
+      });
       for (const [p, b] of files) {
         const disk = onDiskSha(p);
         if (disk === sha256(b)) continue;
@@ -689,7 +733,7 @@ export function register(opts: RegisterOptions): RegisterResult {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, text);
     }
-    if (opts.registry && t.render === 'host') shellRegistry(opts, 'gstack_install_registry_upsert', [t.name, 'global', '-', dest, opts.checkout, opts.checkout, opts.version, '-', '-']);
+    if (opts.registry && t.render === 'host') shellRegistry(opts, 'gstack_install_registry_upsert', [t.name, 'global', '-', dest, opts.checkout, opts.checkout, opts.version, honorsPrefix ? String(skillsPrefix) : '-', '-']);
     if (same && hook?.on && hook.explicit && prev.meta.hook_active !== 'no') writeLedger(lfile, { ...prev, meta: { ...prev.meta, hook_active: 'no' } });
     const hookResult = finishHook(opts, hook, released);
     const active = hook?.on && (hookResult?.required || hookResult?.retried) ? ({ active: 'yes', disabled: 'disabled' } as Record<string, string>)[hookResult!.state] ?? 'no' : '';

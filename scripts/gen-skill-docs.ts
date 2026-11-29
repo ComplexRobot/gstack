@@ -9,7 +9,7 @@
  * Used by skill:check and CI freshness checks.
  */
 
-import { discoverTemplates, discoverSectionTemplates, includesSkill, AUTOPLAN_SIBLING_METHODOLOGIES, PREFIXED_SKILLS } from './discover-skills';
+import { discoverTemplates, discoverSectionTemplates, includesSkill, AUTOPLAN_SIBLING_METHODOLOGIES, PREFIXED_SKILLS, HOST_PREFIXED_SKILLS } from './discover-skills';
 import { externalSkillName, extractNameAndDescription } from './external-skill-names';
 export { extractNameAndDescription } from './external-skill-names';
 import { generateLlmsTxt } from './gen-llms-txt';
@@ -41,6 +41,12 @@ import { mkdirpSync } from '../lib/fs-utils';
 
 type HostArg = Host | 'all';
 
+/** Hosts whose installer serves plain skill names. Hermes indexes skills by
+ * frontmatter name inside one `gstack` category folder, so `--no-prefix` is
+ * safe there. Antigravity and Gemini also match name to directory, but their
+ * installers address `gstack-<skill>` folders, so they stay prefixed. */
+const NO_PREFIX_HOSTS: Host[] = ['hermes'];
+
 /** Internal render settings. Inputs always come from ROOT; output routing and
  * content links are separate so checks can render canonical bytes into scratch. */
 export interface GenerationOptions {
@@ -62,6 +68,8 @@ export interface GenerationOptions {
   planMode?: boolean;
   /** Module loadout (scripts/modules.ts selectModules); null/undefined = `full`. */
   modules?: ModuleFilter | null;
+  /** Short skill names for hosts that can serve them (`--no-prefix`; Hermes today). */
+  noPrefix?: boolean;
 }
 
 interface RenderOptions {
@@ -75,6 +83,7 @@ interface RenderOptions {
   gbrainDetected: boolean;
   planMode: boolean;
   modules: ModuleFilter | null;
+  noPrefix: boolean;
 }
 
 export interface GeneratedArtifact {
@@ -129,6 +138,11 @@ function parseGenerationArgs(args: string[]): GenerationOptions {
   };
   const hostValue = value('--host') ?? 'claude';
   const host = hostValue === 'all' ? 'all' : resolveHostArg(hostValue) as Host;
+  const noPrefix = args.includes('--no-prefix');
+  if (noPrefix) {
+    if (host === 'all') throw new Error('--no-prefix needs one host (Hermes today), not --host all');
+    if (!NO_PREFIX_HOSTS.includes(host)) throw new Error(`--no-prefix applies to a host that serves short skill names (Hermes today); remove it for --host ${host}`);
+  }
   const modelValue = value('--model');
   const model = modelValue === undefined ? null : resolveModel(modelValue);
   if (modelValue !== undefined && !model) {
@@ -164,7 +178,7 @@ function parseGenerationArgs(args: string[]): GenerationOptions {
   // Swap-in callers use --link-root for the FINAL serving path (#2692).
   // Direct --out-dir callers retain their existing links into the render.
   return {
-    host, model, catalogMode, explainLevel, planMode,
+    host, model, catalogMode, explainLevel, planMode, noPrefix,
     dryRun: args.includes('--dry-run'),
     respectDetection: args.includes('--respect-detection'),
     outputRoot: outDir === undefined ? ROOT : path.resolve(outDir),
@@ -500,7 +514,7 @@ policy:
  * Codex: keeps name + description only, enforces 1024-char limit.
  * Factory: keeps name + description + user-invocable, conditionally adds disable-model-invocation.
  */
-function transformFrontmatter(content: string, host: Host): string {
+function transformFrontmatter(content: string, host: Host, noPrefix = false): string {
   const hostConfig = getHostConfig(host);
   const fm = hostConfig.frontmatter;
   const templateFrontmatter = content.startsWith('---\n') ? content.slice(4, content.indexOf('\n---', 4)) : '';
@@ -552,7 +566,7 @@ function transformFrontmatter(content: string, host: Host): string {
 
   // Build frontmatter with allowed fields
   const indentedDesc = description.split('\n').map(l => `  ${l}`).join('\n');
-  const fmName = fm.nameMatchesDirectory && name !== 'gstack' && !name.startsWith('gstack-') ? `gstack-${name}` : name;
+  const fmName = fm.nameMatchesDirectory && name !== 'gstack' && !name.startsWith('gstack-') && !(noPrefix && !HOST_PREFIXED_SKILLS.includes(name)) ? `gstack-${name}` : name;
   let newFm = `---\nname: ${fmName}\ndescription: |\n${indentedDesc}\n`;
 
   // Add extra fields (host-wide)
@@ -745,6 +759,7 @@ function buildContext(
   return {
     skillName, tmplPath, benefitsFrom, host, paths: HOST_PATHS[host],
     preambleTier, model: options.model ?? getHostConfig(host).defaultModel, interactive, explainLevel: options.explainLevel, installRoot: options.installRoot, planMode: options.planMode,
+    ...(options.noPrefix ? { noPrefix: true } : {}),
     ...(options.modules ? { modules: options.modules } : {}),
   };
 }
@@ -765,7 +780,7 @@ function processExternalHost(
 ): { content: string; outputPath: string; symlinkLoop: boolean; metadata?: { outputPath: string; content: string } } {
   const hostConfig = getHostConfig(host);
 
-  const name = externalSkillName(skillDir === '.' ? '' : skillDir, frontmatterName);
+  const name = externalSkillName(skillDir === '.' ? '' : skillDir, frontmatterName, options.noPrefix, HOST_PREFIXED_SKILLS);
   // --out-dir mirrors the host tree (outputs only; inputs read from ROOT).
   const outputDir = path.join(options.outputRoot, hostConfig.hostSubdir, 'skills', name);
   const outputPath = path.join(outputDir, 'SKILL.md');
@@ -787,7 +802,7 @@ function processExternalHost(
   const safetyProse = extractHookSafetyProse(tmplContent, hostConfig);
 
   // Transform frontmatter (host-aware)
-  let result = transformFrontmatter(content, host);
+  let result = transformFrontmatter(content, host, options.noPrefix);
 
   // Insert safety advisory at the top of the body (after frontmatter)
   if (safetyProse) {
@@ -899,7 +914,7 @@ function processTemplate(tmplPath: string, host: Host, options: RenderOptions): 
     ? { outputPath: path.join(path.dirname(outputPath), 'sections', SHARED_PREAMBLE_FILE), content: renderSharedPreamble(ctx, currentHostConfig, options) }
     : undefined;
   const autoplanSibling = host !== 'claude' && AUTOPLAN_SIBLING_METHODOLOGIES.includes(skillDir)
-    ? path.join(options.outputRoot, currentHostConfig.hostSubdir, 'skills', 'gstack-autoplan', `${skillDir}.md`)
+    ? path.join(options.outputRoot, currentHostConfig.hostSubdir, 'skills', externalSkillName('autoplan', 'autoplan', options.noPrefix, HOST_PREFIXED_SKILLS), `${skillDir}.md`)
     : undefined;
   return { outputPath, content, symlinkLoop, metadata, preamble, autoplanSibling };
 }
@@ -973,7 +988,7 @@ function processSectionTemplate(
   if (host === 'claude') {
     outputPath = path.join(options.outputRoot, skillDir, 'sections', fileName);
   } else {
-    const externalName = externalSkillName(skillDir, parentName);
+    const externalName = externalSkillName(skillDir, parentName, options.noPrefix, HOST_PREFIXED_SKILLS);
     outputPath = path.join(options.outputRoot, hostConfig.hostSubdir, 'skills', externalName, 'sections', fileName);
   }
   return { outputPath, content };
@@ -1004,6 +1019,7 @@ export async function runGeneration(settings: GenerationOptions = {}): Promise<G
     gbrainDetected: settings.gbrainDetected ?? loadGbrainOverride(settings.respectDetection ?? false),
     planMode: settings.planMode ?? true,
     modules: settings.modules ?? null,
+    noPrefix: settings.noPrefix ?? false,
   };
   const hosts = settings.host === 'all' ? ALL_HOST_NAMES as Host[] : [settings.host ?? 'claude'];
   const log = settings.log ?? (() => {});
@@ -1064,13 +1080,16 @@ export async function runGeneration(settings: GenerationOptions = {}): Promise<G
   for (const host of hosts) {
     try {
       const hostConfig = getHostConfig(host);
+      // A flag accepted by the CLI (parseGenerationArgs) can still reach a run
+      // that renders several hosts in-process; keep every other host prefixed.
+      const hostOptions: RenderOptions = { ...options, noPrefix: options.noPrefix && NO_PREFIX_HOSTS.includes(host) };
       const tokenBudget: Array<{ skill: string; lines: number; tokens: number }> = [];
       const renderedNames = new Set<string>();
       for (const template of templates) {
         const skillDir = path.dirname(template.tmpl);
         if (!includesSkill(hostConfig, skillDir)) continue;
         if (options.modules?.excluded.has(`skill:${skillDir === '.' ? 'gstack' : skillDir}`)) continue;
-        const result = processTemplate(path.join(ROOT, template.tmpl), host, options);
+        const result = processTemplate(path.join(ROOT, template.tmpl), host, hostOptions);
         const relativePath = rel(result.outputPath);
         if (host !== 'claude') renderedNames.add(path.basename(path.dirname(result.outputPath)));
         if (result.symlinkLoop) {
@@ -1099,7 +1118,7 @@ export async function runGeneration(settings: GenerationOptions = {}): Promise<G
       for (const section of sections) {
         if (!includesSkill(hostConfig, section.skillDir) || !usesLazySections(host, section.skillDir)) continue;
         if (excludesSection(options.modules, section.skillDir, section.tmpl)) continue;
-        const result = processSectionTemplate(path.join(ROOT, section.tmpl), section.skillDir, host, options);
+        const result = processSectionTemplate(path.join(ROOT, section.tmpl), section.skillDir, host, hostOptions);
         emit(result.outputPath, result.content, 'section', host);
         tokenBudget.push({ skill: rel(result.outputPath), lines: result.content.split('\n').length, tokens: Math.round(result.content.length / 4) });
       }
@@ -1138,7 +1157,7 @@ export async function runGeneration(settings: GenerationOptions = {}): Promise<G
           if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
         }
         for (const entry of entries) {
-          if (entry.isSymbolicLink() || !entry.isDirectory() || !entry.name.startsWith('gstack-') || renderedNames.has(entry.name)) continue;
+          if (entry.isSymbolicLink() || !entry.isDirectory() || renderedNames.has(entry.name)) continue;
           // Keep the old render usable until setup has migrated installed copies/links.
           if (entry.name === 'gstack-claude' && process.env.GSTACK_DEFER_CLAUDE_RENAME_PRUNE === '1') continue;
           let generated = false;

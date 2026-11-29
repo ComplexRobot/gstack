@@ -326,9 +326,15 @@ Slate and GBrain have no install arm. OpenClaw and Hermes are harness hosts:
 `./setup --host openclaw|hermes` (and `./setup` run inside either) calls
 `bin/gstack-harness register`, which renders the host into a scratch
 directory and copies it into the harness's own skills folder with an ownership
-ledger (`lib/harness-register.ts`). The Hermes render writes `name:
-gstack-<skill>` so Hermes, which indexes skills by frontmatter name, cannot
-shadow them (#2825).
+ledger (`lib/harness-register.ts`). The Hermes render follows `skill_prefix`:
+short names by default (`name: review` in folder `review`), and
+`gstack-<skill>` under `--prefix` or `skill_prefix: true`, so the name Hermes
+indexes matches the folder that holds it (#2825). `name:` equals the folder in
+both modes. Five names keep the prefix either way: the root `gstack` and
+`gstack-upgrade` are structural, `gstack-ship` is the same Claude Code `/ship`
+exception, and `gstack-codex`/`gstack-claude-code` stay prefixed because Hermes
+has built-in skills with those names and a plain local skill would hide them
+from `hermes skills list`.
 
 A harness that needs no render of its own (QM, dots, any other) is a row in
 `TARGETS` in `lib/harness-register.ts`, not a host file: give it a mechanism,
@@ -503,7 +509,7 @@ Key fields:
 |-------|---------|
 | `tier` | `full`, `experimental`, or `instruction-only` (see Host tiers) |
 | `capabilities` | What the host runtime offers; rendering and docs must not claim more |
-| `frontmatter.nameMatchesDirectory` | Write `gstack-<skill>` into `name:` for hosts that index by frontmatter name |
+| `frontmatter.nameMatchesDirectory` | Write the skill name into `name:` for hosts that index by frontmatter name. The prefix is a render option, not unconditional: Hermes writes plain names by default and `gstack-<skill>` under `skill_prefix`, except the always-prefixed names above |
 | `defaultModel` | Model overlay rendered when generation gets no explicit `--model` (validated against `ALL_MODEL_NAMES` in `scripts/models.ts`) |
 | `frontmatter.mode` | `allowlist` (keep only listed) or `denylist` (strip listed) |
 | `frontmatter.descriptionLimit` | Max chars, `null` for no limit |

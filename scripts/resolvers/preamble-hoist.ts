@@ -18,6 +18,7 @@
 import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import type { TemplateContext } from './types';
+import { installedSkillName } from './types';
 import { preambleSections } from './preamble';
 import { injectsAtLoad, loadLine } from './load-injection';
 
@@ -88,7 +89,7 @@ const claudeSharedPath = (ctx: TemplateContext) => `${ctx.paths.skillRoot}/${pat
 /** Where the installed SKILL.md finds its copy of the shared file. */
 function sharedPath(ctx: TemplateContext): string {
   if (ctx.host === 'claude') return `\`${claudeSharedPath(ctx)}\``;
-  const installed = ctx.skillName.startsWith('gstack-') ? ctx.skillName : `gstack-${ctx.skillName}`;
+  const installed = installedSkillName(ctx, ctx.skillName);
   return `\`sections/${SHARED_PREAMBLE_FILE}\` relative to the installed \`${installed}\` SKILL.md directory`;
 }
 

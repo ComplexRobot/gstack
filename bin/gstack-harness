@@ -8,7 +8,7 @@
  *
  * Usage:
  *   gstack-harness detect [--json]
- *   gstack-harness register <target> [--skills router|hybrid|all] [--skills-dir <dir>] [--context <file>] [--start-hook|--no-start-hook] [--print] [--yes] [--no-registry]
+ *   gstack-harness register <target> [--skills router|hybrid|all] [--skills-dir <dir>] [--context <file>] [--start-hook|--no-start-hook] [--prefix|--no-prefix] [--print] [--yes] [--no-registry]
  *     --context <file> writes gstack's marked routing block into that file only
  *     (opt-in: setup, upgrades and refresh never add one, and a block you
  *     delete stays deleted); it prints the file and its scope before writing
@@ -18,6 +18,9 @@
  *     openclaw.json or Hermes's config.yaml); --no-start-hook takes it out. The
  *     choice is saved; GSTACK_HARNESS_START_HOOK=1|0 or gstack-config
  *     harness_start_hook on|off make it too. Exit 4: skills registered, hook not active
+ *     --prefix / --no-prefix name each skill gstack-<skill> or after its own
+ *     folder; Hermes only (its install follows setup's skill_prefix choice, and
+ *     short names are the default). Other targets always install gstack- names
  *   gstack-harness unregister <target|registration id> [--remote]
  *   gstack-harness status [--json] [--no-check]
  *   gstack-harness refresh
@@ -87,6 +90,7 @@ async function main(): Promise<number> {
       const skillsDir = flag('--skills-dir'); const context = flag('--context');
       const print = bool('--print'); const yes = bool('--yes'); const noRegistry = bool('--no-registry');
       const startHook = bool('--start-hook') ? true : bool('--no-start-hook') ? false : undefined;
+      const skillsPrefix = bool('--no-prefix') ? false : bool('--prefix') ? true : undefined;
       const t = getTarget(argv.shift() ?? '');
       if (print) { console.log(printPayload(checkout)); return 0; }
       if (t.name === 'qm') {
@@ -102,7 +106,7 @@ async function main(): Promise<number> {
         return 3;
       }
       if (context) (json ? console.error : console.log)('gstack-harness: context block: ' + path.resolve(context) + ' (' + contextScope(t, context, env, home) + ' scope)');
-      const r = register({ ...base, target: t, mode, skillsDir, context, registry: !noRegistry, startHook });
+      const r = register({ ...base, target: t, mode, skillsDir, context, registry: !noRegistry, startHook, skillsPrefix });
       if (json) console.log(JSON.stringify({ ...r, receipt: receiptLines(r).map(l => l.trim()).join('; ') }));
       else receipt(r);
       return hookFailed(r);
