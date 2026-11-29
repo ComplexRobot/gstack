@@ -532,7 +532,12 @@ function transformFrontmatter(content: string, host: Host): string {
   const frontmatter = content.slice(fmStart + 4, fmEnd);
   const body = content.slice(fmEnd + 4);
   const { name, description: fullDescription } = extractNameAndDescription(content);
-  const description = fm.descriptionLead ? withTriggerLead(fullDescription, frontmatterList(content, 'triggers'), fm.descriptionLead) : fullDescription;
+  const leaded = fm.descriptionLead ? withTriggerLead(fullDescription, frontmatterList(content, 'triggers'), fm.descriptionLead) : fullDescription;
+  // A host whose index shows one line takes only the text before the first
+  // newline: that newline and every line after it are dropped, never joined.
+  const description = fm.descriptionFirstLineOnly
+    ? leaded.split(/\r?\n/)[0].trim()
+    : leaded;
 
   // Description limit enforcement
   if (fm.descriptionLimit) {
@@ -550,10 +555,13 @@ function transformFrontmatter(content: string, host: Host): string {
     }
   }
 
-  // Build frontmatter with allowed fields
-  const indentedDesc = description.split('\n').map(l => `  ${l}`).join('\n');
+  // Build frontmatter with allowed fields. A first-line-only host gets a
+  // single-line scalar, quoted when YAML needs it (`Use for: ...` always does);
+  // every other host keeps the block scalar with its full description.
   const fmName = fm.nameMatchesDirectory && name !== 'gstack' && !name.startsWith('gstack-') ? `gstack-${name}` : name;
-  let newFm = `---\nname: ${fmName}\ndescription: |\n${indentedDesc}\n`;
+  let newFm = fm.descriptionFirstLineOnly
+    ? `---\nname: ${fmName}\ndescription: ${toYamlInlineScalar(description)}\n`
+    : `---\nname: ${fmName}\ndescription: |\n${description.split('\n').map(l => `  ${l}`).join('\n')}\n`;
 
   // Add extra fields (host-wide)
   if (fm.extraFields) {

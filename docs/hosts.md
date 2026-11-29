@@ -56,8 +56,9 @@ cell). When they land they are measured under the eval adapter's
 `GSTACK_SESSION_KIND=spawned` marker, which auto-decides gstack's questions, so
 they say nothing yet about interactive sessions. Two levers aim at use:
 each router line opens with the skill's own trigger sentence ("Use when asked
-to ..."), and each Hermes description opens with a trigger list of at most 57
-characters, the part of a description Hermes's skills index shows.
+to ..."), and each Hermes description is only a trigger list of at most 57
+characters: the whole of what Hermes's skills index shows, with the newline and
+everything after it dropped from the frontmatter.
 
 | Harness | What gstack registers | Install | Verify | Remove |
 |---|---|---|---|---|

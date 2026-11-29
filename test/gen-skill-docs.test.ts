@@ -254,6 +254,35 @@ describe('gen-skill-docs', () => {
     }
   });
 
+  test('every Hermes frontmatter description is one line: the newline and everything after it are dropped', () => {
+    // Hermes's skills index shows one line, so the render writes the 57-char
+    // trigger lead alone as a quoted inline scalar. Other hosts keep the block.
+    const hermesDir = path.join(EXTERNAL_OUT, '.hermes', 'skills');
+    const entries = fs.readdirSync(hermesDir).filter(d => fs.existsSync(path.join(hermesDir, d, 'SKILL.md')));
+    expect(entries.length).toBeGreaterThan(50);
+    const descriptionOf = (name: string) => {
+      const content = fs.readFileSync(path.join(hermesDir, name, 'SKILL.md'), 'utf-8');
+      expect(validateSkillFrontmatter(content), `${name} frontmatter must be valid YAML`).toEqual([]);
+      const fm = content.slice(4, content.indexOf('\n---', 4));
+      const lines = fm.split('\n');
+      const at = lines.filter(l => l.startsWith('description:'));
+      expect(at.length, name).toBe(1);
+      expect(at[0], name).not.toMatch(/^description:\s*[|>]-?\s*$/);
+      expect(lines.slice(lines.indexOf(at[0]) + 1).filter(l => /^\s+\S/.test(l)), name).toEqual([]);
+      const desc = String((Bun.YAML.parse(fm) as { description?: unknown }).description ?? '');
+      expect(desc, name).not.toContain('\n');
+      expect(desc.length, name).toBeLessThanOrEqual(57);
+      expect(desc, name).toMatch(/^Use /);
+      return desc;
+    };
+    // Exact old leads: the first line survives byte for byte, nothing follows it.
+    expect(descriptionOf('gstack-review')).toBe('Use for: review my changes, look over my diff.');
+    expect(descriptionOf('gstack-spec')).toBe('Use for: spec this out, file an issue, write up a ticket.');
+    // Control: a host that keeps the full description still renders the block.
+    const codex = fs.readFileSync(path.join(EXTERNAL_OUT, '.agents', 'skills', 'gstack-review', 'SKILL.md'), 'utf-8');
+    expect(codex.slice(4, codex.indexOf('\n---', 4))).toContain('description: |');
+  });
+
   test(`every generated SKILL.md description stays within ${MAX_SKILL_DESCRIPTION_LENGTH} chars`, () => {
     for (const skill of CLAUDE_GENERATED_SKILLS) {
       const content = fs.readFileSync(path.join(ROOT, skill.dir, 'SKILL.md'), 'utf-8');
