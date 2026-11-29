@@ -328,7 +328,11 @@ Slate and GBrain have no install arm. OpenClaw and Hermes are harness hosts:
 directory and copies it into the harness's own skills folder with an ownership
 ledger (`lib/harness-register.ts`). The Hermes render writes `name:
 gstack-<skill>` so Hermes, which indexes skills by frontmatter name, cannot
-shadow them (#2825).
+shadow them (#2825). Its `description:` is only the trigger lead (at most 57
+characters, from `frontmatter.descriptionLead` and
+`frontmatter.descriptionFirstLineOnly`): the newline and everything after it are
+dropped, so the rest of the template description is not rendered into the
+Hermes `SKILL.md`. Other hosts keep their full block description.
 
 A harness that needs no render of its own (QM, dots, any other) is a row in
 `TARGETS` in `lib/harness-register.ts`, not a host file: give it a mechanism,
@@ -508,6 +512,8 @@ Key fields:
 | `frontmatter.mode` | `allowlist` (keep only listed) or `denylist` (strip listed) |
 | `frontmatter.descriptionLimit` | Max chars, `null` for no limit |
 | `frontmatter.descriptionLimitBehavior` | `error` (fail build), `truncate`, `warn` |
+| `frontmatter.descriptionLead` | Put a trigger-first lead of at most N chars on the description's first line (`lib/skill-triggers.ts`). Hermes sets 57, the part its skills index shows |
+| `frontmatter.descriptionFirstLineOnly` | Keep only the description's first line as a quoted one-line scalar: the newline and everything after it are dropped. Allowlist mode only. Hermes sets it, because its skills index shows one line |
 | `frontmatter.conditionalFields` | Add fields based on template values, in allowlist and denylist mode. Two template flags map to `disable-model-invocation: true`: `sensitive` (broad: /gstack-ship, /land-and-deploy, /modernize and the safety skills; Copilot and Factory) and `manual_only` (narrow: /land-and-deploy and /modernize only; Claude Code and Cursor, where "ship it" must still start /gstack-ship). A host whose docs honor `disable-model-invocation` picks one |
 | `frontmatter.renameFields` | Rename template fields (e.g., voice-triggers → triggers) |
 | `generation.generateMetadata` | Emit `agents/openai.yaml` beside each skill (Codex only today; the format is hardcoded in `gen-skill-docs.ts`). Its `default_prompt` comes from the template's `codex_default_prompt:` frontmatter key, else `Use <name> for this task.` |

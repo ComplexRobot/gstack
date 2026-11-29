@@ -243,7 +243,12 @@ describe('gstack-harness register and unregister (skill folders)', () => {
 });
 
 describe('GSTA-135: registered skills get used', () => {
-  const descriptionOf = (md: string) => { const m = /^description: \|\n((?:  .*\n)+)/m.exec(md); return m ? m[1].split('\n').map(l => l.trim()).filter(Boolean) : []; };
+  const descriptionOf = (md: string) => {
+    const m = /^description: \|\n((?:  .*\n)+)/m.exec(md);
+    if (m) return m[1].split('\n').map(l => l.trim()).filter(Boolean);
+    const inline = /^description:[ \t]*(.+)$/m.exec(md);
+    return inline ? [inline[1].replace(/^["']|["']$/g, '').trim()] : [];
+  };
 
   test('router lines lead with each skill\'s trigger, within 160 chars; the router description leads with task verbs', () => {
     expect(ROUTER_DESCRIPTION.length).toBeLessThanOrEqual(ROUTER_DESCRIPTION_MAX);
@@ -261,19 +266,27 @@ describe('GSTA-135: registered skills get used', () => {
     }
   }, 120_000);
 
-  test('Hermes: every rendered description opens with a trigger-first lead of at most 57 chars; the OpenClaw render keeps its own', () => {
+  test('Hermes: every rendered description is one line, a trigger-first lead of at most 57 chars; the OpenClaw render keeps its own', () => {
     const d = tmp();
     const r = register(opts(d, 'hermes', { env: { HERMES_HOME: path.join(d, 'hermes') } }));
     const mds = files(r.dest).filter(f => f.endsWith('/SKILL.md'));
     expect(mds.length).toBe(r.skills);
     for (const f of mds) {
-      const lead = descriptionOf(fs.readFileSync(path.join(r.dest, f), 'utf8'))[0] ?? '';
+      const md = fs.readFileSync(path.join(r.dest, f), 'utf8');
+      // No block scalar, no continuation: the newline and everything after it
+      // are gone, so Hermes's one-line skills index shows the whole value.
+      expect(md, f).not.toMatch(/^description: \|/m);
+      const desc = descriptionOf(md);
+      expect(desc.length, f).toBe(1);
+      const lead = desc[0] ?? '';
       expect(lead, f).toMatch(/^Use /);
       expect(lead.length, f).toBeLessThanOrEqual(57);
     }
     const oc = register(opts(d, 'openclaw', { mode: 'all', skillsDir: path.join(d, 'oc') }));
     const review = fs.readFileSync(path.join(oc.dest, 'gstack-review', 'SKILL.md'), 'utf8');
     expect(descriptionOf(review)[0]).not.toMatch(/^Use for: /);
+    // Other hosts keep the full block description (the control for this change).
+    expect(descriptionOf(review).length).toBeGreaterThan(1);
   }, 120_000);
 
   test('OpenClaw hybrid is the default: the task skills listed directly, the router for the rest; mode switches refresh and uninstall cleanly', () => {

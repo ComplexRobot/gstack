@@ -209,6 +209,15 @@ describe('validateHostConfig', () => {
     expect(validateHostConfig(c).some(e => e.includes('frontmatter.mode'))).toBe(true);
   });
 
+  test('descriptionFirstLineOnly outside allowlist mode is caught', () => {
+    const c = makeValid();
+    c.frontmatter.mode = 'denylist';
+    (c.frontmatter as any).descriptionFirstLineOnly = true;
+    expect(validateHostConfig(c).some(e => e.includes('descriptionFirstLineOnly'))).toBe(true);
+    c.frontmatter.mode = 'allowlist';
+    expect(validateHostConfig(c).some(e => e.includes('descriptionFirstLineOnly'))).toBe(false);
+  });
+
   test('invalid linkingStrategy is caught', () => {
     const c = makeValid();
     (c.install as any).linkingStrategy = 'invalid';
