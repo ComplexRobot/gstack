@@ -87,6 +87,12 @@ export interface HostConfig {
      * skills index shows only the start of a description.
      */
     descriptionLead?: number;
+    /**
+     * Keep only the description's first line and write it as a one-line quoted
+     * scalar: the newline and everything after it are dropped. For hosts whose
+     * skill index shows a single line (Hermes). Allowlist mode only.
+     */
+    descriptionFirstLineOnly?: boolean;
     /** Additional frontmatter fields to inject (host-wide). */
     extraFields?: Record<string, unknown>;
     /**
@@ -212,6 +218,9 @@ export function validateHostConfig(config: HostConfig, validResolverNames?: Read
   }
   if (!['allowlist', 'denylist'].includes(config.frontmatter.mode)) {
     errors.push(`frontmatter.mode must be 'allowlist' or 'denylist'`);
+  }
+  if (config.frontmatter.descriptionFirstLineOnly && config.frontmatter.mode !== 'allowlist') {
+    errors.push('frontmatter.descriptionFirstLineOnly needs mode allowlist (denylist mode never rewrites the description)');
   }
   if (!['real-dir-symlink', 'symlink-generated'].includes(config.install.linkingStrategy)) {
     errors.push(`install.linkingStrategy must be 'real-dir-symlink' or 'symlink-generated'`);
