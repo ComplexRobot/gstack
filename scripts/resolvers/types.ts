@@ -82,6 +82,7 @@ export function toShellPath(dir: string): string {
 }
 
 import type { Model } from '../models';
+import { HOST_PREFIXED_SKILLS } from '../discover-skills';
 export type { Model } from '../models';
 
 export interface TemplateContext {
@@ -90,6 +91,8 @@ export interface TemplateContext {
   benefitsFrom?: string[];
   host: Host;
   paths: HostPaths;
+  /** Host render asks for short skill names (`gen-skill-docs --no-prefix`). */
+  noPrefix?: boolean;
   preambleTier?: number;  // 1-4, controls which preamble sections are included
   model?: Model;  // model family for behavioral overlay. Omitted/undefined → no overlay.
   interactive?: boolean;  // true → emit plan-mode handshake in preamble. Generator-only, not written to SKILL.md.
@@ -130,6 +133,19 @@ export interface TemplateContext {
    * Undefined = the `full` loadout: every module renders and committed bytes are unchanged.
    */
   modules?: ModuleFilter;
+}
+
+/**
+ * The installed directory name of another gstack skill in this render, for
+ * prose the agent follows at runtime ("Read `sections/x.md` relative to the
+ * installed `<name>` SKILL.md directory"). Short names under --no-prefix,
+ * except always-prefixed skills and names already carrying the prefix.
+ */
+export function installedSkillName(ctx: TemplateContext, skill: string): string {
+  const base = skill.replace(/^gstack-/, '');
+  if (skill.startsWith('gstack-') || base === 'gstack') return skill;
+  if (ctx.noPrefix && !HOST_PREFIXED_SKILLS.includes(base)) return base;
+  return `gstack-${base}`;
 }
 
 /** A resolved loadout: which module ids it leaves out, and which ids can never be left out. */

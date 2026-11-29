@@ -38,6 +38,15 @@ export const RENAMED_SKILLS: Readonly<Record<string, string>> = { verify: 'build
 export const PREFIXED_SKILLS = ['ship'];
 
 /**
+ * Host renders (Hermes, Antigravity, Gemini) always keep gstack- on these: the
+ * two outside-voice skills collide with Hermes's built-in codex and
+ * claude-code, and a plain local skill hides those built-ins from
+ * `hermes skills list` (verified: 39 builtin rows -> 37). Claude keeps its
+ * plain /codex and /claude-code, so PREFIXED_SKILLS above stays unchanged.
+ */
+export const HOST_PREFIXED_SKILLS = [...PREFIXED_SKILLS, 'codex', 'claude-code'];
+
+/**
  * Review skills /autoplan reads as a phase methodology from its own directory
  * on external hosts: each renders a second time beside gstack-autoplan/SKILL.md
  * as <name>.md, so /autoplan's phase does not depend on the standalone skill

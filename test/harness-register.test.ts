@@ -480,7 +480,7 @@ describe('GST-110: OpenClaw serves every registered skill file whole', () => {
   test('Hermes is unchanged: its registration is the Hermes render, byte for byte, with no entry files', () => {
     const d = tmp();
     const r = register(opts(d, 'hermes', { env: { HERMES_HOME: path.join(d, 'hermes') } }));
-    const render = sourceSkills(TARGETS.hermes, ROOT, tmp());
+    const render = sourceSkills(TARGETS.hermes, ROOT, tmp(), { ...process.env, GSTACK_STATE_ROOT: path.join(d, 'state') }, false);
     const want = render.flatMap(s => files(s.dir).map(f => path.join(path.basename(s.dir), f))).sort();
     expect(files(r.dest)).toEqual(want);
     for (const s of render) for (const f of files(s.dir)) {
@@ -506,6 +506,130 @@ describe('GST-110: OpenClaw serves every registered skill file whole', () => {
       expect(fs.statSync(file).size, file).toBeLessThanOrEqual(OPENCLAW_INSTRUCTION_MAX);
     }
     expect(fs.statSync(path.join(r.dest, 'gstack', 'skills', 'gstack-review', 'SKILL.md')).size).toBeGreaterThan(OPENCLAW_INSTRUCTION_MAX);
+  }, 180_000);
+});
+
+describe('Hermes skill names: short by default, gstack- when skill_prefix says so', () => {
+  const alwaysPrefixed = ['gstack', 'gstack-ship', 'gstack-upgrade', 'gstack-codex', 'gstack-claude-code'];
+
+  test('Hermes: no saved skill_prefix installs plain names, name === directory, and keeps the always-prefixed five', () => {
+    const d = tmp();
+    const r = register(opts(d, 'hermes', { env: { HERMES_HOME: path.join(d, 'hermes') } }));
+    const dest = r.dest;
+    for (const name of ['review', 'autoplan']) expect(fs.existsSync(path.join(dest, name, 'SKILL.md')), name).toBe(true);
+    expect(fs.existsSync(path.join(dest, 'gstack-review'))).toBe(false);
+    for (const name of alwaysPrefixed) expect(fs.existsSync(path.join(dest, name, 'SKILL.md')), name).toBe(true);
+    const mds = files(dest).filter(f => f.endsWith('SKILL.md'));
+    expect(mds.length).toBe(r.skills);
+    for (const f of mds) expect(fs.readFileSync(path.join(dest, f), 'utf8'), f).toMatch(new RegExp('^---\\nname: ' + path.dirname(f) + '\\n'));
+    const ledger = readLedger(r.ledger)!;
+    expect(ledger.meta.prefix).toBe('false');
+    expect(ledger.meta.names.split(',')).toContain('review');
+    expect(ledger.meta.names.split(',')).not.toContain('gstack-review');
+  }, 120_000);
+
+  test('Hermes: skill_prefix=true renders gstack- names again', () => {
+    const d = tmp();
+    fs.mkdirSync(path.join(d, 'state'), { recursive: true });
+    fs.writeFileSync(path.join(d, 'state', 'config.yaml'), 'skill_prefix: true\n');
+    const r = register(opts(d, 'hermes', { env: { HERMES_HOME: path.join(d, 'hermes') } }));
+    expect(fs.existsSync(path.join(r.dest, 'gstack-review', 'SKILL.md'))).toBe(true);
+    expect(fs.existsSync(path.join(r.dest, 'review'))).toBe(false);
+    expect(readLedger(r.ledger)!.meta.prefix).toBe('true');
+  }, 120_000);
+
+  test('Hermes: an explicit flag beats the saved config', () => {
+    const short = tmp();
+    fs.mkdirSync(path.join(short, 'state'), { recursive: true });
+    fs.writeFileSync(path.join(short, 'state', 'config.yaml'), 'skill_prefix: false\n');
+    const long = register(opts(short, 'hermes', { env: { HERMES_HOME: path.join(short, 'hermes') }, skillsPrefix: true }));
+    expect(fs.existsSync(path.join(long.dest, 'gstack-review', 'SKILL.md'))).toBe(true);
+    expect(fs.existsSync(path.join(long.dest, 'review'))).toBe(false);
+    expect(readLedger(long.ledger)!.meta.prefix).toBe('true');
+
+    const prefixed = tmp();
+    fs.mkdirSync(path.join(prefixed, 'state'), { recursive: true });
+    fs.writeFileSync(path.join(prefixed, 'state', 'config.yaml'), 'skill_prefix: true\n');
+    const flat = register(opts(prefixed, 'hermes', { env: { HERMES_HOME: path.join(prefixed, 'hermes') }, skillsPrefix: false }));
+    expect(fs.existsSync(path.join(flat.dest, 'review', 'SKILL.md'))).toBe(true);
+    expect(fs.existsSync(path.join(flat.dest, 'gstack-review'))).toBe(false);
+    expect(readLedger(flat.ledger)!.meta.prefix).toBe('false');
+  }, 180_000);
+
+  test('Hermes: flipping the prefix removes the old folders and keeps an edited file', () => {
+    const d = tmp();
+    const env = { HERMES_HOME: path.join(d, 'hermes') };
+    const flat = register(opts(d, 'hermes', { env }));
+    const review = path.join(flat.dest, 'review', 'SKILL.md');
+    expect(fs.existsSync(review)).toBe(true);
+    fs.appendFileSync(review, '\nmy note\n');
+    const prefixed = register(opts(d, 'hermes', { env, skillsPrefix: true }));
+    expect(prefixed.status).toBe('updated');
+    expect(fs.existsSync(review)).toBe(false);
+    expect(fs.existsSync(path.join(flat.dest, 'gstack-review', 'SKILL.md'))).toBe(true);
+    const kept = files(flat.dest).filter(f => f.startsWith(path.join('review', 'SKILL.md.edited-')));
+    expect(kept).toHaveLength(1);
+    expect(fs.readFileSync(path.join(flat.dest, kept[0]), 'utf8')).toEndWith('\nmy note\n');
+    // The kept edit leaves review/ existing with no ledger entry; flipping back
+    // must still install into that folder and leave the backup alone.
+    const back = register(opts(d, 'hermes', { env, skillsPrefix: false }));
+    expect(back.status).toBe('updated');
+    expect(fs.existsSync(path.join(flat.dest, 'gstack-review', 'SKILL.md'))).toBe(false);
+    expect(fs.existsSync(path.join(flat.dest, 'gstack-qa', 'SKILL.md'))).toBe(false);
+    for (const name of alwaysPrefixed) expect(fs.existsSync(path.join(flat.dest, name, 'SKILL.md')), name).toBe(true);
+    expect(fs.existsSync(review)).toBe(true);
+    expect(fs.existsSync(path.join(flat.dest, kept[0])), kept[0]).toBe(true);
+    expect(fs.readFileSync(path.join(flat.dest, kept[0]), 'utf8')).toEndWith('\nmy note\n');
+    expect(readLedger(back.ledger)!.meta.prefix).toBe('false');
+  }, 180_000);
+
+  test('Hermes: a kept edit inside sections/ does not block the flip back', () => {
+    const d = tmp();
+    const env = { HERMES_HOME: path.join(d, 'hermes') };
+    const flat = register(opts(d, 'hermes', { env }));
+    const section = path.join(flat.dest, 'review', 'sections', 'preamble.md');
+    expect(fs.existsSync(section)).toBe(true);
+    fs.appendFileSync(section, '\nmy section note\n');
+    register(opts(d, 'hermes', { env, skillsPrefix: true }));
+    expect(fs.existsSync(section)).toBe(false);
+    const reviewDir = path.join(flat.dest, 'review');
+    const kept = files(reviewDir).filter(f => f.includes('preamble.md.edited-'));
+    expect(kept).toHaveLength(1);
+    expect(fs.readFileSync(path.join(reviewDir, kept[0]), 'utf8')).toEndWith('\nmy section note\n');
+    const back = register(opts(d, 'hermes', { env, skillsPrefix: false }));
+    expect(fs.existsSync(section)).toBe(true);
+    expect(fs.existsSync(path.join(reviewDir, kept[0])), kept[0]).toBe(true);
+    expect(readLedger(back.ledger)!.meta.prefix).toBe('false');
+  }, 180_000);
+
+  test('bin/gstack-harness register hermes --no-prefix / --prefix', () => {
+    const d = tmp();
+    const home = path.join(d, 'home');
+    fs.mkdirSync(home, { recursive: true });
+    const env = { ...process.env, HOME: home, HERMES_HOME: path.join(d, 'hermes'), GSTACK_STATE_ROOT: path.join(d, 'state') };
+    const bin = path.join(ROOT, 'bin', 'gstack-harness');
+    const run = (...flags: string[]) => spawnSync(process.execPath, [bin, 'register', 'hermes', ...flags, '--no-registry', '--no-start-hook'], { env, cwd: d, encoding: 'utf8', timeout: 120_000 });
+    const dest = path.join(d, 'hermes', 'skills', 'gstack');
+    const flat = run('--no-prefix');
+    expect(flat.status, flat.stderr).toBe(0);
+    expect(fs.existsSync(path.join(dest, 'review', 'SKILL.md'))).toBe(true);
+    const prefixed = run('--prefix');
+    expect(prefixed.status, prefixed.stderr).toBe(0);
+    expect(fs.existsSync(path.join(dest, 'gstack-review', 'SKILL.md'))).toBe(true);
+    expect(fs.existsSync(path.join(dest, 'review'))).toBe(false);
+  }, 180_000);
+
+  test('Hermes flat mode does not change the OpenClaw payload', () => {
+    const d = tmp();
+    fs.mkdirSync(path.join(d, 'state'), { recursive: true });
+    fs.writeFileSync(path.join(d, 'state', 'config.yaml'), 'skill_prefix: false\n');
+    const hermes = register(opts(d, 'hermes', { env: { HERMES_HOME: path.join(d, 'hermes') } }));
+    expect(fs.existsSync(path.join(hermes.dest, 'review', 'SKILL.md'))).toBe(true);
+    const skills = path.join(d, 'oc', 'skills');
+    register(opts(d, 'openclaw', { mode: 'hybrid', skillsDir: skills, env: { OPENCLAW_STATE_DIR: path.join(d, 'oc') } }));
+    for (const name of ['gstack-review', 'gstack-qa', 'gstack-ship', 'gstack-plan-eng-review']) expect(fs.existsSync(path.join(skills, name, 'SKILL.md')), name).toBe(true);
+    expect(fs.existsSync(path.join(skills, 'gstack', 'SKILL.md'))).toBe(true);
+    expect(fs.existsSync(path.join(skills, 'review'))).toBe(false);
   }, 180_000);
 });
 
@@ -661,7 +785,7 @@ describe('gstack-harness QM (org skill pack, against a fake admin API)', () => {
 
 describe.skipIf(process.platform === 'win32')('setup and uninstall with harnesses', () => {
   const harnessDirs = ['.openclaw', '.hermes'];
-  for (const [host, dest, probe] of [['openclaw', '.openclaw/skills', 'gstack/SKILL.md'], ['hermes', '.hermes/skills/gstack', 'gstack-review/SKILL.md']] as const) {
+  for (const [host, dest, probe, prefixCol] of [['openclaw', '.openclaw/skills', 'gstack/SKILL.md', '-'], ['hermes', '.hermes/skills/gstack', 'review/SKILL.md', 'false']] as const) {
     test(host + ': ./setup --host ' + host + ' registers, reruns unchanged, and gstack-uninstall removes it', () => {
       const f = makeFixture();
       const src = makeSource(f, path.join(f.dir, 'gstack'));
@@ -670,6 +794,7 @@ describe.skipIf(process.platform === 'win32')('setup and uninstall with harnesse
       expect(fs.existsSync(path.join(f.home, dest, probe))).toBe(true);
       for (const other of ['.claude/skills', '.codex/skills', ...harnessDirs.filter(h => !dest.startsWith(h))]) expect(fs.existsSync(path.join(f.home, other)), other).toBe(false);
       expect(registryRows(f).map(row => [row[0], row[3], row[5]])).toEqual([[host, path.join(f.home, dest), fs.realpathSync(src)]]);
+      expect(registryRows(f)[0][7]).toBe(prefixCol);
       expect(r.stdout.trim().split('\n').at(-1)).toBe('gstack ready (' + host + ')');
       const again = runSetup(f, path.join(src, 'setup'), ['--host', host]);
       expect(again.stdout + again.stderr).toMatch(new RegExp('\\b' + host + '\\s+experimental\\s+global\\s+unchanged'));
@@ -685,6 +810,15 @@ describe.skipIf(process.platform === 'win32')('setup and uninstall with harnesse
       expect(fs.readFileSync(path.join(f.home, dest, left[0]), 'utf8')).toEndWith('\nmy note\n');
     }, 120_000);
   }
+
+  test('./setup --host hermes --prefix keeps the namespaced install', () => {
+    const f = makeFixture();
+    const src = makeSource(f, path.join(f.dir, 'gstack'));
+    const r = runSetup(f, path.join(src, 'setup'), ['--host', 'hermes', '--prefix']);
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(fs.existsSync(path.join(f.home, '.hermes/skills/gstack/gstack-review/SKILL.md'))).toBe(true);
+    expect(fs.existsSync(path.join(f.home, '.hermes/skills/gstack/review'))).toBe(false);
+  }, 180_000);
 
   test('setup inside OpenClaw registers it too; --host claude or the off switch writes nothing under OpenClaw', () => {
     const f = makeFixture();

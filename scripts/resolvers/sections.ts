@@ -20,6 +20,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Host, ResolverFn, TemplateContext } from './types';
+import { installedSkillName } from './types';
 
 const ROOT = path.resolve(import.meta.dir, '..', '..');
 
@@ -48,7 +49,7 @@ export function rewriteCarvedSectionRefs(content: string, ctx: TemplateContext):
   // The root arrives as $GSTACK_ROOT or as the host's literal ~/<globalRoot> (path rewrites).
   return content.replace(/`(?:\$GSTACK_ROOT|~\/[\w./-]*?skills\/gstack)\/([a-z0-9-]+)\/sections\/([A-Za-z0-9._-]+)`/g, (match, skill: string, file: string) => {
     if (!fs.existsSync(path.join(ROOT, skill, 'sections', `${file}.tmpl`))) return match;
-    if (usesLazySections(ctx.host, skill)) return `\`sections/${file}\` relative to the installed \`gstack-${skill}\` SKILL.md directory`;
+    if (usesLazySections(ctx.host, skill)) return `\`sections/${file}\` relative to the installed \`${installedSkillName(ctx, skill)}\` SKILL.md directory`;
     const entry = loadManifest(skill).sections.find(e => e.file === file);
     const inlined = skill === ctx.skillName && entry && fs.readFileSync(path.join(ROOT, skill, 'SKILL.md.tmpl'), 'utf-8').includes(`{{SECTION:${entry.id}}}`);
     return inlined ? `the \`${file.replace(/\.md$/, '')}\` section inlined in this SKILL.md` : match;
@@ -94,7 +95,7 @@ export function sectionPath(ctx: TemplateContext, skill: string, id: string): st
   const entry = findSection(skill, id);
   if (ctx.host !== 'claude' || skill === 'qa' || skill === 'qa-only') {
     fs.accessSync(path.join(ROOT, skill, 'sections', `${entry.file}.tmpl`), fs.constants.R_OK);
-    const installedName = ctx.host === 'claude' ? `\`${skill}\`/\`gstack-${skill}\`` : `\`${skill.startsWith('gstack-') ? skill : `gstack-${skill}`}\``;
+    const installedName = ctx.host === 'claude' ? `\`${skill}\`/\`gstack-${skill}\`` : `\`${installedSkillName(ctx, skill)}\``;
     return `\`sections/${entry.file}\` relative to the installed ${installedName} SKILL.md directory`;
   }
   return `\`${ctx.paths.skillRoot}/${skill}/sections/${entry.file}\``;

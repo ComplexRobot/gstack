@@ -1,4 +1,4 @@
-import { quoteSafePath, type ResolverFn, type TemplateContext } from './types';
+import { quoteSafePath, installedSkillName, type ResolverFn, type TemplateContext } from './types';
 import { QA_ASSET_BLOCKER, sectionPath } from './sections';
 
 export const generateQAResource: ResolverFn = (ctx, args) => {
@@ -6,17 +6,17 @@ export const generateQAResource: ResolverFn = (ctx, args) => {
   if (!id) throw new Error('{{QA_RESOURCE:id}} requires a section id');
   if (ctx.skillName === 'review' || ctx.skillName === 'ship') {
     sectionPath(ctx, 'qa', id);
-    const sibling = ctx.host === 'claude' ? 'qa' : 'gstack-qa';
+    const sibling = ctx.host === 'claude' ? 'qa' : installedSkillName(ctx, 'qa');
     if (ctx.skillName === 'review') {
       return `From the installed /review SKILL.md's directory, choose one path:
 ${ctx.host === 'claude' ? `- If the caller directory is \`review\`, Read \`../qa/sections/${id}.md\` in full.
 - If the caller directory is prefixed \`gstack-review\`, use \`../gstack-qa/sections/${id}.md\` instead and read it in full.
-- If neither layout applies, report an unresolved QA installation as a setup blocker; do not guess another path.` : `- Read \`../gstack-qa/sections/${id}.md\` in full.`}
+- If neither layout applies, report an unresolved QA installation as a setup blocker; do not guess another path.` : `- Read \`../${sibling}/sections/${id}.md\` in full.`}
 Use this host's installation, never the product tree. ${QA_ASSET_BLOCKER}`;
     }
     return `From the installed /${ctx.skillName} SKILL.md's directory, Read \`../${sibling}/sections/${id}.md\` in full.${ctx.host === 'claude' ? ` If the caller directory is prefixed \`gstack-${ctx.skillName}\`, use \`../gstack-qa/sections/${id}.md\` instead when that file exists.` : ''} Use this host's installation, never the product tree. ${QA_ASSET_BLOCKER}`;
   }
-  return `Read ${sectionPath(ctx, 'qa', id)} in full. Find qa/gstack-qa beside this host's installed caller skill. ${QA_ASSET_BLOCKER} No product-directory or cross-host substitutes.`;
+  return `Read ${sectionPath(ctx, 'qa', id)} in full. Find ${ctx.host === 'claude' || !ctx.noPrefix ? 'qa/gstack-qa' : installedSkillName(ctx, 'qa')} beside this host's installed caller skill. ${QA_ASSET_BLOCKER} No product-directory or cross-host substitutes.`;
 };
 
 export function generateQAScope(_ctx: TemplateContext): string {
@@ -219,7 +219,7 @@ failure may pass; a missing service preventing execution blocks coverage.
 export function generateQAMethodReads(ctx: TemplateContext): string {
   const setup = ctx.skillName === 'ship';
   for (const id of ['system-functional', 'qa-patterns', ...(setup ? ['browser-setup'] : [])]) sectionPath(ctx, 'qa', id);
-  return `${ctx.skillName === 'qa-only' ? `Use this host's installed ${ctx.host === 'claude' ? '\`qa\`/\`gstack-qa\`' : '\`gstack-qa\`'} SKILL.md directory for these reads:\n\n` : ''}**Functional surfaces:**
+  return `${ctx.skillName === 'qa-only' ? `Use this host's installed ${ctx.host === 'claude' ? '\`qa\`/\`gstack-qa\`' : `\`${installedSkillName(ctx, 'qa')}\``} SKILL.md directory for these reads:\n\n` : ''}**Functional surfaces:**
 Read \`sections/system-functional.md\` in full.
 
 **Browser surfaces only:**

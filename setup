@@ -39,7 +39,11 @@ Options:
   --global          Allow this checkout to replace an existing global install
                     (or register Codex globally from a project-vendored source).
   --prefix          Install skills with the gstack- prefix (e.g. /gstack-review).
+                    Also names a Hermes install's skills gstack-<skill>.
   --no-prefix       Install skills with short names (e.g. /review). Default.
+                    Hermes installs review, qa, ...; gstack, gstack-ship,
+                    gstack-upgrade, gstack-codex and gstack-claude-code keep
+                    their prefix.
   --team            Switch to team mode (per-repo gstack with auto-update).
   --no-team         Force solo install even if a team-mode repo is detected.
   --status          Print one row per gstack install, a Codex row and the
@@ -106,7 +110,7 @@ Examples:
   ./setup --claude-model claude-opus-4-8   # Opus 4.8 overlay for Claude skills
   ./setup --status                 # what is installed, where, at which version
   ./setup --team                   # team mode for a shared repo
-  ./setup --no-prefix              # use short slash-command names
+  ./setup --no-prefix              # use short slash-command names (also Hermes)
 
 Docs: https://github.com/garrytan/gstack#other-ai-agents
       docs/ADDING_A_HOST.md (install ownership rules, host tiers)
@@ -2485,13 +2489,29 @@ _gstack_harness() { bun --no-env-file --config="${GSTACK_BUN_CONFIG:-/dev/null}"
 if [ -n "$INSTALL_HARNESS" ]; then
   _setup_arm_begin "$INSTALL_HARNESS" global "$INSTALL_HARNESS"
   _HARNESS_RC=0
-  _HARNESS_JSON="$(_gstack_harness register "$INSTALL_HARNESS" --json --no-registry)" || _HARNESS_RC=$?
+  # Hermes installs short skill names by default and follows the same
+  # skill_prefix choice every other host gets (--prefix restores gstack-<skill>).
+  # OpenClaw always installs gstack-<skill> folders, so it never gets the flag.
+  _HARNESS_PREFIX_ARG=""
+  _HARNESS_PREFIX_COL="-"
+  if [ "$INSTALL_HARNESS" = hermes ]; then
+    if [ "$SKILL_PREFIX" -eq 1 ]; then
+      _HARNESS_PREFIX_ARG="--prefix"; _HARNESS_PREFIX_COL="true"
+    else
+      _HARNESS_PREFIX_ARG="--no-prefix"; _HARNESS_PREFIX_COL="false"
+    fi
+  fi
+  if [ -n "$_HARNESS_PREFIX_ARG" ]; then
+    _HARNESS_JSON="$(_gstack_harness register "$INSTALL_HARNESS" --json --no-registry "$_HARNESS_PREFIX_ARG")" || _HARNESS_RC=$?
+  else
+    _HARNESS_JSON="$(_gstack_harness register "$INSTALL_HARNESS" --json --no-registry)" || _HARNESS_RC=$?
+  fi
   if [ "$_HARNESS_RC" -ne 0 ] && [ "$_HARNESS_RC" -ne 4 ]; then
     _SETUP_REFUSED="gstack-harness could not register $INSTALL_HARNESS (reason above); nothing was changed for it"
     exit 1
   fi
   _HARNESS_DEST="$(printf '%s\n' "$_HARNESS_JSON" | sed -n 's/.*"dest":"\([^"]*\)".*/\1/p')"
-  _setup_arm_publish "$INSTALL_HARNESS" global - "$_HARNESS_DEST" "$SOURCE_GSTACK_DIR" - -
+  _setup_arm_publish "$INSTALL_HARNESS" global - "$_HARNESS_DEST" "$SOURCE_GSTACK_DIR" "$_HARNESS_PREFIX_COL" -
   log "$(printf '%s\n' "$_HARNESS_JSON" | sed -n 's/.*"receipt":"\([^"]*\)".*/\1/p')"
   _setup_print_summary
   [ "$_HARNESS_RC" -eq 4 ] && exit 4

@@ -76,7 +76,9 @@ except SKILL.md, tests, build output, and `.tmpl` sources). Alias skills
 This ensures Claude discovers them as top-level skills, not nested under `gstack/`.
 Names are either short (`qa`) or namespaced (`gstack-qa`), controlled by
 `skill_prefix` in `~/.gstack/config.yaml`. Pass `--no-prefix` or `--prefix` to
-skip the interactive prompt.
+skip the interactive prompt. The choice also sets the Hermes install names; the two
+installs differ only on the skills a host keeps prefixed (Hermes keeps
+`gstack-codex` and `gstack-claude-code` to avoid its built-ins).
 
 **Ownership gate (#2119):** `setup` writes a `.gstack-owned` marker into every
 skill directory it creates, and `setup` (the linker, the alias installer, both
