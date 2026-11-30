@@ -2262,6 +2262,22 @@ but it opens with "Not ready for approval" and has no reply invitation. Exit 1.
 the run is reviewing it) and render again. `--allow-incomplete` exits 0 for a preview,
 but the text still says it is not ready.
 
+<a id="captain-brief-will-reopen"></a>
+### `gstack-owner-brief render --captain: ... (CAPTAIN_BRIEF_WILL_REOPEN)`
+
+**Meaning.** The gate is still pending, and taking its recommendations reopens review
+phases that have a round left under `max_rounds` (`GATE_WILL_REOPEN_REVIEW: yes` under
+`GATE:`). If you relay it now, the owner answers, the next round runs, and any new High or
+Critical finding asks the owner a second time. Exit 1, and the brief is not printed or written.
+
+**Fix.** Fold the fixes that need no owner into draft 2 and run
+`gstack-autoplan revise --out <dir> --plan <draft 2>` while the gate is pending, loop `next`
+through the reopened phases, then relay the new gate: at the round cap it renders cleanly.
+Pass `--allow-reopen` only when the gate holds a real product fork that would make the next
+round throwaway work, or when there is nothing to fold (every recommended change needs the
+owner, or the revise prints `reopened=none`); the warning still prints. The gate's Capy
+`RELAY:` line is left out while this holds.
+
 <a id="pr-shots-input-not-found"></a>
 ### `gstack-pr-shots: ... (PR_SHOTS_INPUT_NOT_FOUND)`
 
@@ -4890,7 +4906,7 @@ renamed JS, TS, Python, Dart or bats test that nothing remaining imports prints
 that still name it, and a deleted test runs its owning suite or says
 `coverage removed: <file> has no remaining test`. These are still this error:
 a removed test that remaining code imports or that a file with no test still
-names, a deleted or renamed Go or Ruby test, a deleted test whose merge-base
+names, a removed test that a symlink the branch keeps still points at, a deleted or renamed Go or Ruby test, a deleted test whose merge-base
 text cannot be read (a symlink, invalid UTF-8, over 1 MiB), any other removed
 path (a renamed source file's old name included), and a modified file whose
 only test the branch deleted. `--explain` prints the reason as `<path>:
@@ -5895,6 +5911,17 @@ what the owner actually said, or answered a `uc` item (a user challenge, a
 reviewer's proposal, a day-one or cut question, or a round-cap approval, which
 only the owner settles) in its own words
 (`--words-by agent:<id>`). Nothing was applied.
+
+On a later gate revision, two kinds of item never cause this. Once the owner
+approved an earlier revision in their own words, with nothing left pending
+there and no later rerun answer, a reviewer's ordering or packaging proposal
+is a `d` item an agent may settle (scope, cost and direction proposals stay `uc`). And a quote, cut or
+day-one question the owner already answered by keeping the plan as it is
+carries that answer forward while what they decided is unchanged (the quote's
+words, its line and the plan's list of cuts), even when a round-2 reviewer flags
+it again. An answer that asked for a change (build the quote, put the cut back)
+is asked again, because the same question coming back means the change did
+not land.
 
 **Fix.** Pass the owner's words verbatim: `--owner-reply "<text>"`,
 `--owner-reply -` to read them from stdin, or `--owner-reply-file <path>`. They
@@ -8757,7 +8784,7 @@ These codes come from `bin/gstack-plain-title`, which /gstack-ship, gstack-post 
 <a id="plain-body-refused"></a>
 ### `PLAIN_BODY: PLAIN_BODY_REFUSED <kind> "<match>" — …`
 
-**Meaning.** The PR body, folded the way gstack-post posts it, breaks the plain shape (docs/writing-prs.md). `visible-lines`: more than three lines or 600 characters show before the first fold. `unfolded`: text sits outside a fold between the first fold and the Agent notes section. `term`: a listed word appears above the Agent notes section (code spans, code blocks, links and quotes are skipped). `receipt-placement`: the /gstack-ship receipt sits outside the Agent notes section, or text follows that section. gstack-post exits 4 and posts nothing, and the Plain title CI check fails, in a repository with `.gstack/plain-titles.json` and for a PR created on or after its `body_since` date; everywhere else, and for comments, these are warnings. **Fix.** Rewrite the body file the way the line says: up to three plain lines first, every other section under a `## ` heading (gstack-post folds it; `gstack-post fold --body-file F` shows the result without posting), and records in the Agent notes section. Then post it again; an edited body reruns the CI check.
+**Meaning.** The PR body, folded the way gstack-post posts it, breaks the plain shape (docs/writing-prs.md). `visible-lines`: more than three lines or 600 characters show before the first fold. `unfolded`: text sits outside a fold between the first fold and the Agent notes section, or a `## ` heading is left open that `unfolded_headings` in `.gstack/plain-titles.json` does not list (a `<!-- gstack-post: keep-unfolded -->` line keeps a section open only where there is no such file). `term`: a listed word appears above the Agent notes section (code spans, code blocks, links and quotes are skipped). `receipt-placement`: the /gstack-ship receipt sits outside the Agent notes section, or text follows that section. gstack-post exits 4 and posts nothing, and the Plain title CI check fails, in a repository with `.gstack/plain-titles.json` and for a PR created on or after its `body_since` date; everywhere else, and for comments, these are warnings. **Fix.** Rewrite the body file the way the line says: up to three plain lines first, every other section under a `## ` heading (gstack-post folds it; `gstack-post fold --body-file F` shows the result without posting), and records in the Agent notes section. A section another check needs open goes in `unfolded_headings` (docs/writing-prs.md#sections-kept-open). Then post it again; an edited body reruns the CI check.
 
 <a id="plain-changelog-refused"></a>
 ### `PLAIN_TITLE: PLAIN_CHANGELOG_REFUSED <kind> "<match>" — …`
