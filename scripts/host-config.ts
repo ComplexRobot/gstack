@@ -88,9 +88,11 @@ export interface HostConfig {
      */
     descriptionLead?: number;
     /**
-     * Keep only the description's first line and write it as a one-line quoted
-     * scalar: the newline and everything after it are dropped. For hosts whose
-     * skill index shows a single line (Hermes). Allowlist mode only.
+     * Keep only the description's first line in frontmatter and write it as a
+     * one-line quoted scalar. Everything after that newline is dropped from the
+     * frontmatter and moved to the top of the rendered body, directly after the
+     * generated banner. For hosts whose skill index shows a single line
+     * (Hermes). Allowlist mode only.
      */
     descriptionFirstLineOnly?: boolean;
     /** Additional frontmatter fields to inject (host-wide). */

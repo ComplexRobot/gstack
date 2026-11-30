@@ -514,7 +514,7 @@ policy:
  * Codex: keeps name + description only, enforces 1024-char limit.
  * Factory: keeps name + description + user-invocable, conditionally adds disable-model-invocation.
  */
-function transformFrontmatter(content: string, host: Host, noPrefix = false): string {
+function transformFrontmatter(content: string, host: Host, noPrefix = false): { content: string; bodyDescription?: string } {
   const hostConfig = getHostConfig(host);
   const fm = hostConfig.frontmatter;
   const templateFrontmatter = content.startsWith('---\n') ? content.slice(4, content.indexOf('\n---', 4)) : '';
@@ -535,23 +535,36 @@ function transformFrontmatter(content: string, host: Host, noPrefix = false): st
         content = content.replace(new RegExp(`^${field}:\\s*.*\\n`, 'm'), '');
       }
     }
-    return conditionalLines ? content.replace('\n---\n', () => `\n${conditionalLines}---\n`) : content;
+    return { content: conditionalLines ? content.replace('\n---\n', () => `\n${conditionalLines}---\n`) : content };
   }
 
   // Allowlist mode: reconstruct frontmatter with only allowed fields
   const fmStart = content.indexOf('---\n');
-  if (fmStart !== 0) return content;
+  if (fmStart !== 0) return { content };
   const fmEnd = content.indexOf('\n---', fmStart + 4);
-  if (fmEnd === -1) return content;
+  if (fmEnd === -1) return { content };
   const frontmatter = content.slice(fmStart + 4, fmEnd);
   const body = content.slice(fmEnd + 4);
   const { name, description: fullDescription } = extractNameAndDescription(content);
   const leaded = fm.descriptionLead ? withTriggerLead(fullDescription, frontmatterList(content, 'triggers'), fm.descriptionLead) : fullDescription;
   // A host whose index shows one line takes only the text before the first
-  // newline: that newline and every line after it are dropped, never joined.
+  // newline. The lines after it are dropped from the frontmatter, never joined,
+  // and kept for the top of the body.
   const description = fm.descriptionFirstLineOnly
     ? leaded.split(/\r?\n/)[0].trim()
     : leaded;
+  // The lines the one-line frontmatter drops are kept, in order, so the host
+  // render can carry them at the top of the body instead of losing them. Use
+  // the full description, not the trigger-led variant: withTriggerLead drops
+  // the description's trigger sentence, whose continuation lines the lead does
+  // not repeat, and those lines must still reach the body.
+  const remainder = fm.descriptionFirstLineOnly
+    ? fullDescription.split(/\r?\n/).slice(1).join('\n').trim()
+    : '';
+  // A short single-line description with no triggers makes withTriggerLead
+  // repeat the same text, and a lone catalog tag is not prose. Neither is a
+  // remainder worth moving into the body.
+  const bodyDescription = remainder && remainder !== description && remainder !== '(gstack)' ? remainder : '';
 
   // Description limit enforcement
   if (fm.descriptionLimit) {
@@ -611,7 +624,7 @@ function transformFrontmatter(content: string, host: Host, noPrefix = false): st
   }
 
   newFm += '---';
-  return newFm + body;
+  return bodyDescription ? { content: newFm + body, bodyDescription } : { content: newFm + body };
 }
 
 /**
@@ -810,12 +823,24 @@ function processExternalHost(
   const safetyProse = extractHookSafetyProse(tmplContent, hostConfig);
 
   // Transform frontmatter (host-aware)
-  let result = transformFrontmatter(content, host, options.noPrefix);
+  const transformed = transformFrontmatter(content, host, options.noPrefix);
+  const bodyDescription = transformed.bodyDescription;
+  let result = transformed.content;
 
   // Insert safety advisory at the top of the body (after frontmatter)
   if (safetyProse) {
     const bodyStart = result.indexOf('\n---') + 4;
     result = result.slice(0, bodyStart) + '\n' + safetyProse + '\n' + result.slice(bodyStart);
+  }
+
+  // A host that keeps only the description's first line in frontmatter carries
+  // the rest at the top of the body, directly below the generated banner that
+  // processTemplate() inserts later. This runs before path rewrites so the
+  // moved text gets the same host rewrites as the body around it.
+  if (bodyDescription) {
+    const bodyStart = result.indexOf('\n---') + 4;
+    const rest = result.slice(bodyStart).replace(/^\n+/, '');
+    result = result.slice(0, bodyStart) + '\n\n' + bodyDescription + '\n\n' + rest;
   }
 
   // Config-driven path + tool rewrites (shared with processSectionTemplate so
@@ -888,7 +913,7 @@ function processTemplate(tmplPath: string, host: Host, options: RenderOptions): 
   let symlinkLoop = false;
   let metadata: { outputPath: string; content: string } | undefined;
   if (host === 'claude') {
-    content = addLoadGrant(transformFrontmatter(content, host), ctx);
+    content = addLoadGrant(transformFrontmatter(content, host).content, ctx);
   } else {
     const result = processExternalHost(content, tmplContent, host, skillDir, postProcessDescription, ctx, options, extractedName || undefined);
     content = result.content;

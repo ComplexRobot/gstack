@@ -13,10 +13,11 @@
  *   of at most 57 chars, the part Hermes's skills index shows: "Use for: "
  *   and the skill's `triggers:` list in frontmatter order, as many whole
  *   entries as fit; without triggers, the trigger sentence (or first
- *   sentence) cut at a word. Hermes renders that lead alone: the newline and
- *   every line after it are dropped (frontmatter.descriptionFirstLineOnly), so
- *   the description's own trigger sentence, which the list repeats, and the
- *   rest of the template description never reach the frontmatter.
+ *   sentence) cut at a word. Hermes renders that lead alone in frontmatter: the
+ *   newline and every line after it are dropped
+ *   (frontmatter.descriptionFirstLineOnly), and the renderer moves those lines
+ *   to the top of the body, so the rest of the description survives even though
+ *   the frontmatter keeps only the lead.
  */
 
 const TRIGGER_SENTENCE = /^Use (when|whenever|to|for|after|before|on|if)\b/;
@@ -54,7 +55,7 @@ export function triggerLead(description: string, triggers: string[], max: number
   return triggerList(triggers, max) || cutWords(triggerSentence(description) || sentences(description)[0] || '', max);
 }
 
-/** A description led by triggerLead on its own first line; the description's trigger sentence is dropped when the lead comes from the triggers list, which that sentence repeats. A host that renders only the first line (Hermes) keeps this lead and drops everything after it. */
+/** A description led by triggerLead on its own first line; the description's trigger sentence is dropped when the lead comes from the triggers list, which that sentence repeats. A host that renders only the first line (Hermes) keeps this lead in frontmatter; the renderer moves every line after it into the body. */
 export function withTriggerLead(description: string, triggers: string[], max: number): string {
   const lead = triggerLead(description, triggers, max);
   const sentence = triggerSentence(description);
