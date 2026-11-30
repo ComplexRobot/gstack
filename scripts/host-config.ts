@@ -91,7 +91,9 @@ export interface HostConfig {
      * Keep only the description's first line in frontmatter and write it as a
      * one-line quoted scalar. Everything after that newline is dropped from the
      * frontmatter and moved to the top of the rendered body, directly after the
-     * generated banner. For hosts whose skill index shows a single line
+     * generated banner. A prose opening line stays in that body; a first line
+     * that is itself a trigger sentence is omitted, because the trigger-list
+     * lead carries that intent. For hosts whose skill index shows a single line
      * (Hermes). Allowlist mode only.
      */
     descriptionFirstLineOnly?: boolean;

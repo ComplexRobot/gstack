@@ -294,7 +294,6 @@ export function contextBlock(routerPath: string | null, direct: string[] = []): 
 }
 
 // --- ledger ----------------------------------------------------------------
-
 /** pad: what gstack added before a block it appended, so uninstall restores the file byte for byte: new (it created the file), 0 (the file was empty), 1 (one blank line), 2 (a newline and a blank line); '' in ledgers that predate it. */
 export interface LedgerBlock { sha: string; path: string; pad: string }
 export interface Ledger { meta: Record<string, string>; files: Array<{ sha: string; path: string }>; dirs: string[]; blocks: LedgerBlock[] }

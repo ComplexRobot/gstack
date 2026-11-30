@@ -58,9 +58,10 @@ they say nothing yet about interactive sessions. Two levers aim at use:
 each router line opens with the skill's own trigger sentence ("Use when asked
 to ..."), and each Hermes description is only a trigger list of at most 57
 characters: the whole of what Hermes's skills index shows, with the newline and
-everything after it dropped from the frontmatter. The rest of the description
-follows at the top of the skill body, so the agent still reads it when it opens
-the skill.
+everything after it dropped from the frontmatter. The description follows at
+the top of the skill body, so the agent still reads it when it opens the skill;
+only a first line that is itself a trigger sentence is omitted, and only when a
+`triggers:` list supplies the lead; without one the line stays.
 
 | Harness | What gstack registers | Install | Verify | Remove |
 |---|---|---|---|---|
