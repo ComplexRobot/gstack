@@ -10,8 +10,9 @@ const hermes = defineHost({
   // skills index shows one line (agent/skill_utils.py SKILL_PROMPT_DESC_LIMIT =
   // 60), so the description is only the trigger-first lead, cut at 57 characters:
   // the newline and everything after it are dropped from the frontmatter. The
-  // rest of the template description moves to the top of the SKILL.md body,
-  // directly after the generated banner.
+  // full description moves to the top of the SKILL.md body, directly after the
+  // generated banner; a prose opening line stays there, and a first line that is
+  // itself a trigger sentence is left out, since the lead carries that intent.
   frontmatter: {
     mode: 'allowlist',
     keepFields: ['name', 'description'],

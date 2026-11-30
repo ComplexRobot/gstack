@@ -30,7 +30,7 @@ import { insertRuntimePreludes } from './resolvers/runtime-root';
 import { generateSharedPreambleFile, hoistsPreamble, SHARED_PREAMBLE_FILE } from './resolvers/preamble-hoist';
 import { addLoadGrant } from './resolvers/load-injection';
 import { extractVoiceTriggers } from './resolvers/voice-triggers';
-import { cutWords, frontmatterList, triggerList, triggerSentence, withTriggerLead } from '../lib/skill-triggers';
+import { cutWords, frontmatterList, startsWithTriggerSentence, triggerList, triggerSentence, withTriggerLead } from '../lib/skill-triggers';
 import { ALL_HOST_NAMES, resolveHostArg, getHostConfig } from '../hosts/index';
 import type { HostConfig } from './host-config';
 
@@ -554,12 +554,17 @@ function transformFrontmatter(content: string, host: Host, noPrefix = false): { 
     ? leaded.split(/\r?\n/)[0].trim()
     : leaded;
   // The lines the one-line frontmatter drops are kept, in order, so the host
-  // render can carry them at the top of the body instead of losing them. Use
-  // the full description, not the trigger-led variant: withTriggerLead drops
-  // the description's trigger sentence, whose continuation lines the lead does
-  // not repeat, and those lines must still reach the body.
+  // render can carry them at the top of the body instead of losing them. When
+  // the lead comes from the triggers list and the description opens with its
+  // own trigger sentence, that first line repeats the lead and is dropped;
+  // every remaining line moves to the body. A prose-first description keeps
+  // its opening line: the lead is a separate trigger list, not a replacement
+  // for that prose.
+  const leadFromTriggers = fm.descriptionLead && frontmatterList(content, 'triggers').some(t => t.trim());
+  const dropFirstLine = fm.descriptionFirstLineOnly && leadFromTriggers
+    && startsWithTriggerSentence(fullDescription.split(/\r?\n/)[0] ?? '');
   const remainder = fm.descriptionFirstLineOnly
-    ? fullDescription.split(/\r?\n/).slice(1).join('\n').trim()
+    ? fullDescription.split(/\r?\n/).slice(dropFirstLine ? 1 : 0).join('\n').trim()
     : '';
   // A short single-line description with no triggers makes withTriggerLead
   // repeat the same text, and a lone catalog tag is not prose. Neither is a

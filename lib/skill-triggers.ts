@@ -15,12 +15,16 @@
  *   entries as fit; without triggers, the trigger sentence (or first
  *   sentence) cut at a word. Hermes renders that lead alone in frontmatter: the
  *   newline and every line after it are dropped
- *   (frontmatter.descriptionFirstLineOnly), and the renderer moves those lines
- *   to the top of the body, so the rest of the description survives even though
- *   the frontmatter keeps only the lead.
+ *   (frontmatter.descriptionFirstLineOnly), and the renderer moves the
+ *   description to the top of the body, so nothing is lost even though the
+ *   frontmatter keeps only the lead. A first line that is itself a trigger
+ *   sentence is left out; a prose opening line stays.
  */
 
 const TRIGGER_SENTENCE = /^Use (when|whenever|to|for|after|before|on|if)\b/;
+
+/** True when the text opens with a trigger sentence ("Use when ...", "Use for ..."). */
+export const startsWithTriggerSentence = (text: string): boolean => TRIGGER_SENTENCE.test(text.trim());
 
 export const normalizeDescription = (description: string) => description.replace(/\s*\(gstack\)\s*$/, '').replace(/\s+/g, ' ').trim();
 
@@ -55,7 +59,7 @@ export function triggerLead(description: string, triggers: string[], max: number
   return triggerList(triggers, max) || cutWords(triggerSentence(description) || sentences(description)[0] || '', max);
 }
 
-/** A description led by triggerLead on its own first line; the description's trigger sentence is dropped when the lead comes from the triggers list, which that sentence repeats. A host that renders only the first line (Hermes) keeps this lead in frontmatter; the renderer moves every line after it into the body. */
+/** A description led by triggerLead on its own first line; the description's trigger sentence is dropped when the lead comes from the triggers list, which that sentence repeats. A host that renders only the first line (Hermes) keeps this lead in frontmatter; the renderer moves the description into the body, leaving out only a first line that is itself a trigger sentence. */
 export function withTriggerLead(description: string, triggers: string[], max: number): string {
   const lead = triggerLead(description, triggers, max);
   const sentence = triggerSentence(description);
