@@ -21,9 +21,9 @@ function render(host: 'hermes' | 'codex') {
   const out = path.join(tmp(), 'out');
   const args = [
     path.join(ROOT, 'scripts', 'gen-skill-docs.ts'),
-    // --install-root accepts an absolute POSIX-style path; on Windows the
-    // checkout path arrives with backslashes and the generator refuses it.
-    '--install-root', ROOT.replace(/\\/g, '/'), '--out-dir', out, '--host', host,
+    // No --install-root: it accepts only a POSIX absolute path, and the
+    // assertions here do not depend on the install location.
+    '--out-dir', out, '--host', host,
   ];
   if (host === 'hermes') args.push('--no-prefix');
   const r = spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8', timeout: 180_000 });
