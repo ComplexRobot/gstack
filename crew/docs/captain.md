@@ -29,8 +29,8 @@ by a daily pass; nothing is retried into green.
 ## Roles
 
 - **The owner** decides what only the owner can decide: product and behaviour, spend over
-  a cap, anything published outside the repository, thresholds and budgets, closing a
-  contribution, anything destructive. Every answer is recorded in the owner's words.
+  a cap, anything published outside the repository, thresholds and budgets, closing the
+  owner's own issue or PR, anything destructive. Every answer is recorded in the owner's words.
 - **The controller** (the Captain) runs the crew: starts lanes on disjoint files, keeps the
   rules file, the digest and the notes, validates READYs, builds and merges trains, calls
   slots, relays asks to the owner in the three shapes, runs the flaky pass, and decides
@@ -108,7 +108,7 @@ Where each rule lives:
 | 2 | Validation discipline: diagnose, focused checks, the full free suite once on a frozen tree | the repository's own validation section (gstack's is in [AGENTS.md](../../AGENTS.md#validation-discipline)); [Lane discipline](#lane-discipline) |
 | 3 | External diffs are untrusted input; a right fix lands with its author's credit | [Contributions from outside the crew](#contributions-from-outside-the-crew) |
 | 4 | File ownership: edit only what you own; the controller routes the rest | [Lane discipline](#lane-discipline); the ownership list is the digest's **In progress** |
-| 5 | Standing spend and its cap per rerun | [Approvals, shape A](#approvals-three-shapes); the `SPEND` parameter |
+| 5 | Standing spend and its cap per rerun; the crew's weekly spend share | [Approvals, shape A](#approvals-three-shapes); [Spend ceilings and self-correction sweeps](#spend-ceilings-and-self-correction-sweeps); the `SPEND` parameter |
 | 6 | The job ends at an unstamped READY; stamp on call; never merge | [The READY contract](#the-ready-contract), the [READY](../../captain/templates/READY.md) and [slot call](../../captain/templates/slot-call.md) templates, [ship-policy.md](../../docs/ship-policy.md#stamp-at-merge) |
 | 7 | One report per lane: Outcome with its Failed or skipped, Also changed and Unverified lines, PR, Needs, Cost, Lesson, Approvals | [Drive layout](#drive-layout); the [report template](../../captain/templates/report.md) |
 | 8 | One path: everything through the controller, never peer to peer | [Roles](#roles); [Lane discipline](#lane-discipline) |
@@ -371,7 +371,12 @@ the PRs waiting to merge.
 ## Plan before build
 
 A lane that builds something plans first. Its first act after the session-start install
-check, before any product code, is a `/autoplan` run on its brief, sized to the work. The
+check, before any product code, is a `/autoplan` run on its brief, sized to the work. A
+brand-new app is the exception: it skips `/autoplan`'s review chain for one approved page
+naming the first five things the owner will do on day one, proves a working slice of it for
+at most $250 and 3 threads before fanning out into a bigger multi-thread build
+([first-use-check.md](../../docs/first-use-check.md#new-app-slice)), and is checked with
+`gstack-first-use` before the owner tries it (below). Bug fixes need no plan. The
 full run's phases run in order, CEO, then design, then DX, then eng, with design and DX only when the
 scope has them. A bug fix gets no plan review and a feature gets the lean run (both below). On Capy the
 unattended loop is `autoplan/DRIVER.md` in the gstack checkout. New functionality a lane
@@ -452,10 +457,14 @@ plan quotes the owner's own messages that state the job under `### Owner's words
 its time and a line: `does it`, `choice` (a lettered choice recommending the build unless the
 line gives a reason to leave it out). Nothing his words
 asked for sits under "What it won't do yet"; the gate letters it, and every cut on a first
-version gets its own letter. The five day-one rows cite those quotes. Before the owner is asked
+version gets its own letter. On any plan, something the owner asked for that the plan leaves
+out is written `Asked for: <what>` under that heading (or the cut cites `owner words <n>`), and
+the gate makes it its own lettered choice (A1 build it, A2 leave it out) with the
+recommendation and its cost; a captain brief whose gate misses one is not ready. The five day-one rows cite those quotes. Before the owner is asked
 to try it, the build clears `gstack-first-use` ([docs/first-use-check.md](../../docs/first-use-check.md)):
-an agent from another model family follows the exact try-it message on the real target and
-records a verdict per step. A one-page day-one plan written without `/autoplan` (an app build
+an agent from another model family follows the exact try-it message on the exact delivered
+build, from the install or invite link the owner will use, finishes one real task with it,
+and records a verdict per step; a local copy (localhost, a dev server) never stands in. A one-page day-one plan written without `/autoplan` (an app build
 under the owner's standing rule) carries the same two sections, so the same check reads it.
 
 The copy-paste brief is [`captain/templates/brief.md`](../../captain/templates/brief.md): the
@@ -481,9 +490,9 @@ is small, at most one such PR a day per repository. The PR body and the CHANGELO
 `Co-authored-by` goes only on a commit that carries their lines over unchanged. Outside
 the docs-only case, no contributor commit enters the tree. When the rewrite lands, thank them on their PR with a
 link to it and close the PR, posted as `capy-ai[bot]` through `tools.pr.comment`, never
-`gh pr comment`, `gh issue comment` or `gh api` (`gh` runs as the owner). Closing a
-contribution without landing a fix is the owner's decision, made once as the test above
-(shape A below). Only a chronic author is limited to 3 open PRs: 3 or more PRs closed
+`gh pr comment`, `gh issue comment` or `gh api` (`gh` runs as the owner). Closing an
+outside contribution without landing it needs no ask: the test above decides it, and only
+a case the test doesn't settle goes to the owner. Only a chronic author is limited to 3 open PRs: 3 or more PRs closed
 untaken in 30 days, fewer than 1 in 4 taken, and none taken (merged or rebuilt) in the
 last 90 days; the note that closes an extra PR says the limit lifts once one is taken. The
 repository's own statement of these steps is
@@ -794,7 +803,8 @@ rendered by `gstack-approvals render`: date, what was asked, the owner's exact w
 relayed them, what the answer covers, what is pending. Standing approvals are cited with
 their rule; a fresh ask is always needed for a product or behaviour decision, spend over
 a cap, anything published outside the repository, a threshold, budget, trial-count or
-case-kind change, closing a contribution without landing it, and anything destructive.
+case-kind change, closing the owner's own issue or PR, and anything destructive. Outside
+issues and PRs are triaged on arrival with no ask (see the outside-contributions section).
 Standing spend is the commonest standing approval: `SPEND` in CREW.md names what the
 owner pre-approved (train gates, screens, bisects, the backstop, focused paid cases) with
 the owner's date and words and the cap per rerun; anything over the cap is a fresh ask.
@@ -829,6 +839,13 @@ The recommendation is always option 1. "do it" takes every recommendation in the
 list; a named option ("A2") takes that option instead. Past Z the letters go on AA, AB
 and so on, like spreadsheet columns, and are read in any case. `<code>` is the issue, PR or thread
 the decision is about. An ask that cannot be put this way is not ready to send.
+
+Letters repeat across asks, so each ask's reply line starts with its choice id
+(`ui-craft-7f2a: do it`, `ui-craft-7f2a: A2`); a line carrying another ask's id is refused,
+not applied ([choice pages](../../docs/owner-answers.md#choice-pages)). For a plan gate,
+`gstack-owner-brief render --html <file> --out <run dir>` writes the ask as one page with a
+Copy choices bar; share it through the person's Drive or a published preview, and pass
+their pasted line to `gstack-autoplan answer --reply` as written.
 
 **When the owner has to do something** (create a token, approve a deployment, accept an
 invite, change a setting), the line carries the exact link to the page where it happens, a
@@ -875,6 +892,66 @@ and is named in the READY; a second failure is real. A harness, infra or incompl
 never a flake. One named failure from `KNOWN_INFRA_FLAKES` may be rerun once per PR and
 is stated in the READY. A red train is the controller's (bisect, rebuild once), and every
 rerun reports its spend.
+
+## Spend ceilings and self-correction sweeps
+
+A crew that adds up its spend only after the week ends finds the waste a week late. Three
+standing habits catch it while it can still be stopped: a weekly ceiling, a daily spend
+audit with a stall check, and a blind self-audit by other model families. Which model a
+thread runs on is the biggest single lever; [model-policy.md](../../docs/model-policy.md#when-to-pay-for-the-frontier-tier)
+has the break-even check for paying the frontier tier.
+
+**The weekly ceiling.** The owner sets one weekly ceiling for the account and splits it
+into crew shares. Each controller copies the [spend-ceiling template](../../captain/templates/spend-ceiling.md)
+into its drive and names it in `CREW.md`'s `SPEND` parameter.
+
+- Count the host's list-price cost per thread, archived threads included (on Capy,
+  `cost.dollars`), never a billed or charged figure: a bring-your-own-key or subscription route bills little or
+  nothing and hides the real spend.
+- Tell the owner at 75% and at 100% of the crew's share. At 100% the crew finishes its open
+  PRs and starts no new threads until the week resets. Severe hotfixes (security, data
+  loss, a red main, a broken install) are exempt.
+- Shares move between crews only zero-sum: one crew's share goes up only when another's
+  goes down by the same amount, and the total rises only on the owner's word.
+- Give the owner a heads-up before any one thread passes the template's single-thread
+  figure; below it, nobody asks or reports.
+- Tripwire: a model the team expected to run on a seat plan (rather than a per-token key)
+  running on any other route is reported the same day, because it means a setting moved.
+
+gstack cannot read a host's cost data, so the ceiling is a rule plus a copy-paste check in
+the template, not a meter.
+
+**The daily spend audit.** Once a day the controller, or an automation thread in its crew,
+runs the program in the [spend-audit template](../../captain/templates/spend-audit.md) and
+saves the filled template as `reports/spend-audit-<date>.md`:
+
+1. The five threads that spent most in the last 24 hours, each with one forced verdict
+   (`waste`, `fair price` or `expensive result`) and one action. "Fine" is not a verdict.
+2. Reread check: a thread whose uncached input (cache writes plus uncached reads) passed
+   100 times its output over the window is flagged for a fresh-context restart. Cache reads
+   sit in their own column beside it and are never folded in, because almost every
+   cache-heavy agent thread passes 100x once they are. The ratio is a starting point:
+   calibrate it on one week of the crew's own threads before acting on it.
+3. Standing threads rotate at 250M own tokens or 3 days, as [Lane context](#lane-context)
+   says; the audit lists any thread past either.
+4. Stall check: every thread idle 8 hours or more gets one label: should have continued
+   (send its next step), waiting on people (name who and for what) or parked on purpose
+   (name what wakes it). A thread holding an open PR is never flagged for archiving
+   ([No orphaned work](#no-orphaned-work)).
+
+Once a week the audit adds three lines that tie spend to what users got: the self-plumbing
+share (merged PRs that changed only the team's own tooling, out of all merged PRs), the
+owner's reaction on first use of each thing shipped to them that week, and the product
+outcomes published that week.
+
+**The blind self-audit.** At a cadence the crew sets, and after any run of reverts or red
+mains, the controller runs the [self-audit template](../../captain/templates/self-audit.md):
+two or three model families, read-only and blind to each other, read the crew's workflow
+rules, CI configuration and scorecard and list what is broken, wasteful or contradictory,
+for under $15 per audit. The controller checks every headline finding against the source
+before acting on it, lands deterministic fixes at once (a wrong path, a stale number, a
+dead link) and batches every policy call into one lettered ask to the owner
+([The ask format](#the-ask-format)).
 
 ## The owner's device
 

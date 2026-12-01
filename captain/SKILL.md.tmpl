@@ -36,7 +36,8 @@ A crew is one coordinating agent (the Captain, or controller) and any number of 
 threads (lanes), each on its own branch and machine, all reporting to the controller and
 through it to one person (the owner). The operating model below is what keeps dozens of
 lanes merging into one base branch every day without a red base: lanes never merge, a
-READY block is the only merge trigger, every merge runs through a train, every decision
+READY block is the only merge trigger, every merge lands on a verified green head (directly
+under `merge: direct`, otherwise through a train), every decision
 the owner makes is recorded in their own words, and flakes are fixed daily instead of
 retried away. The team guide, drive layout included, is `crew/docs/captain.md`; the copy-paste
 files are in `captain/templates/` next to this skill.
@@ -269,8 +270,9 @@ longer than `FILL_HOURS`, is the controller's next action.
 Standing approvals (the ones in the rules file, with date and words) are cited, never
 re-asked. A fresh ask is always needed for a product or behaviour decision, spend over a
 cap, anything published outside the repository, any change to a threshold, budget, trial
-count or case kind, closing someone's contribution without landing it, and anything
-destructive. The lane-side details (record command, mirror, secret scan) are in
+count or case kind, closing the owner's own issue or PR, and anything destructive. Outside
+issues and PRs need no ask: triage each on arrival, fix a valid bug, take a plainly correct
+small fix, close the rest politely, and ask only when in doubt. The lane-side details (record command, mirror, secret scan) are in
 `capy/skill/gstack/captain.md`; the controller enforces the shapes.
 
 **A. The per-thread approval record.** Every lane keeps an `## Approvals` table in its
@@ -363,6 +365,21 @@ its owner, and `wave settle` closes the rest after the merge (docs/ship-policy.m
 Credit every contributor (`Contributed by @handle`, `Co-authored-by`), and never merge a
 contributor's PR directly from its fork unless it changes only docs people read and a text
 read checked every link, command and install step.
+
+## Running without Capy (local worktrees)
+
+When Capy is not available, run the same single-controller model on one machine with
+`crew/bin/gstack-crew` (Phase 1 local only; full guide in `docs/captain-without-capy.md`,
+which local users can read directly since `/captain` installs on Capy):
+
+- Each worker runs in its own git worktree via `claude -p` (explicit per-worktree tool
+  and command allowlist, `--permission-mode dontAsk`, `--disallowedTools`; note that
+  allowlisted test runners execute repo code locally) or
+  `codex exec --sandbox workspace-write` (network off).
+- Every worker enforces a per-lane `--spend-cap` (checked live for Claude and after each
+  turn for Codex) and wall-clock `--timeout`, persists state under `GSTACK_STATE_ROOT`
+  for crash recovery (`status`, `resume`, `stop`), and hands merges exclusively to
+  `gstack-ship-queue` (`ready`, `land`).
 
 ## Where the protocols differ, ship both
 

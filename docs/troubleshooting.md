@@ -1206,6 +1206,217 @@ bun upgrade
 **Expected result.** `bun --version` prints 1.4.2 or newer and setup finishes
 with no Bun warning.
 
+<a id="setup-bun-noninteractive"></a>
+### `SETUP_BUN_NONINTERACTIVE: cannot prompt to auto-install Bun <version> in a non-interactive shell.`
+
+**Meaning.** `./setup` needed to install or upgrade Bun (missing or below the
+security floor), but stdin, stdout, or stderr is not an interactive terminal
+(or `--quiet` was passed), and neither `--yes` nor `GSTACK_INSTALL_BUN=1`
+was set. Setup fails fast instead of hanging on a prompt.
+
+**What is kept.** Nothing was downloaded, unpacked, or changed.
+
+**Fix.** Opt into checksum-verified auto-install explicitly, or install Bun
+manually and re-run:
+
+```bash
+./setup --yes
+# or:
+GSTACK_INSTALL_BUN=1 ./setup
+```
+
+On Windows, automatic Bun installation runs through Git Bash (`./setup --yes`
+or `GSTACK_INSTALL_BUN=1 ./setup`); `.\setup.ps1` expects Bun to be on
+`PATH` first.
+
+**Expected result.** Setup downloads the SHA-256 verified Bun archive into
+`~/.local/share/gstack-bun/<version>/`, links it into `~/.local/bin`, and
+continues.
+
+<a id="setup-bun-declined"></a>
+### `SETUP_BUN_DECLINED: automatic Bun <version> install was declined or timed out.`
+
+**Meaning.** The interactive prompt to auto-install Bun was answered with No
+(or timed out), or `GSTACK_INSTALL_BUN=0` was set while Bun was missing or
+below the security floor.
+
+**What is kept.** Nothing was downloaded, unpacked, or changed.
+
+**Fix.** Install Bun 1.4.2 or newer manually from https://bun.sh, or re-run
+with `./setup --yes` or `GSTACK_INSTALL_BUN=1 ./setup`.
+
+**Expected result.** `bun --version` reports 1.4.2 or newer and `./setup`
+completes.
+
+<a id="setup-bun-version-invalid"></a>
+### `SETUP_BUN_VERSION_INVALID: GSTACK_BUN_INSTALL_VERSION=<version> has no verified archive ...`
+
+**Meaning.** `GSTACK_BUN_INSTALL_VERSION` requested a Bun version that is
+below the supported minimum or does not have a pinned SHA-256 checksum in
+`bin/gstack-bun-version.sh`. Setup refuses to install an unverified archive.
+
+**What is kept.** Nothing was downloaded, unpacked, or changed.
+
+**Fix.** Unset `GSTACK_BUN_INSTALL_VERSION` to use the default verified
+version, or set it to one of the verified versions printed in the error line,
+then re-run `./setup --yes`.
+
+**Expected result.** Setup selects a verified Bun version and proceeds.
+
+<a id="setup-bun-unsupported-platform"></a>
+### `SETUP_BUN_UNSUPPORTED_PLATFORM: no verified Bun <version> archive for <os> <arch>.`
+
+**Meaning.** Your OS, CPU architecture, or C library (for example Alpine musl,
+FreeBSD, or a 32-bit target) does not have a pinned checksum entry in
+`bin/gstack-bun-version.sh`. Supported auto-install targets are macOS
+(`darwin-aarch64`, `darwin-x64`, `darwin-x64-baseline`), Linux glibc
+(`linux-x64`, `linux-x64-baseline`, `linux-aarch64`), and Windows Git Bash
+(`windows-x64`, `windows-x64-baseline`).
+
+**What is kept.** Nothing was downloaded, unpacked, or changed.
+
+**Fix.** Install Bun manually for your platform from https://bun.sh so `bun`
+is on `PATH`, then re-run `./setup`.
+
+**Expected result.** `command -v bun` resolves to Bun 1.4.2 or newer and
+`./setup` uses it without auto-installing.
+
+<a id="setup-bun-missing-tool"></a>
+### `SETUP_BUN_MISSING_TOOL: required tool '<tool>' is not installed on PATH.`
+
+**Meaning.** Auto-installing Bun requires `curl` to download the release zip,
+`sha256sum` or `shasum` to verify its SHA-256 checksum, and `unzip` (or
+`powershell.exe` on Windows) to extract it. One of those tools is missing, so
+setup stopped before downloading anything.
+
+**What is kept.** Nothing was downloaded, unpacked, or changed.
+
+**Fix.** Install the named tool (for example `sudo apt-get install -y unzip`
+or `brew install unzip`), or install Bun manually from https://bun.sh, then
+re-run `./setup --yes`.
+
+**Expected result.** All preflight tools resolve on `PATH` and setup
+downloads, verifies, and links Bun.
+
+<a id="setup-bun-download-failed"></a>
+### `SETUP_BUN_DOWNLOAD_FAILED: could not download <url> (curl exit <code>).`
+
+**Meaning.** `curl` could not fetch the pinned Bun release archive from
+GitHub Releases (or `GSTACK_BUN_DOWNLOAD_BASE_URL` if configured).
+
+**What is kept.** The temporary download directory was removed; no Bun binary
+or `~/.local/bin` link was installed.
+
+**Fix.** Check network access and proxy settings for `github.com` and re-run
+`./setup --yes`, or install Bun manually from https://bun.sh and run
+`./setup`.
+
+**Expected result.** The release zip downloads cleanly and passes SHA-256
+verification.
+
+<a id="setup-bun-checksum-mismatch"></a>
+### `SETUP_BUN_CHECKSUM_MISMATCH: bun-<target>.zip SHA-256 mismatch for Bun <version> (expected <hash>, got <hash>).`
+
+**Meaning.** The downloaded archive's SHA-256 did not match the pinned hash in
+`bin/gstack-bun-version.sh`. Setup rejected the download before unpacking or
+executing anything.
+
+**What is kept.** The unverified archive and temporary directory were deleted;
+nothing was unpacked, installed, or linked.
+
+**Fix.** Re-run `./setup --yes` to retry against a clean download. If the
+mismatch repeats, inspect `SHASUMS256.txt` on the matching Bun release page
+or install Bun manually.
+
+**Expected result.** The archive hash matches the pinned SHA-256 and setup
+completes.
+
+<a id="setup-bun-extract-failed"></a>
+### `SETUP_BUN_EXTRACT_FAILED: could not unpack or verify Bun <version> ...`
+
+**Meaning.** Extracting the verified archive, checking the unpacked binary's
+`--version`, acquiring the install lock, creating the tool folder
+(`~/.local/share/gstack-bun/<version>`), or writing the `~/.local/bin` link
+failed.
+
+**What is kept.** Temporary staging files were removed and no partial binary
+was linked into `~/.local/bin`. If failure happened only while linking into
+`~/.local/bin`, the verified binary remains at
+`~/.local/share/gstack-bun/<version>` and can be removed to undo.
+
+**Fix.** Check free disk space and write permissions on `~/.local/share` and
+`~/.local/bin` (or set `GSTACK_BUN_TOOL_ROOT` and `GSTACK_BUN_BIN_DIR`),
+confirm `unzip` works, and re-run `./setup --yes`.
+
+**Expected result.** Setup unpacks, verifies, and links Bun cleanly.
+
+<a id="setup-bun-link-conflict"></a>
+### `SETUP_BUN_LINK_CONFLICT: ~/.local/bin/bun already exists and is not a gstack-bun link; left untouched.`
+
+**Meaning.** `~/.local/bin/bun` (or `bun.exe` on Windows) already exists
+and does not point into `~/.local/share/gstack-bun/`. Setup never overwrites
+a user-managed binary, a foreign symlink, or a per-directory Bun shim in
+`~/.local/bin`.
+
+**What is kept.** Your existing `~/.local/bin/bun` is untouched. The verified
+Bun archive was unpacked under `~/.local/share/gstack-bun/<version>/` (delete
+that folder to undo).
+
+**Fix.** Upgrade or remove the existing `~/.local/bin/bun`, or prepend the
+printed `~/.local/share/gstack-bun/<version>` directory to `PATH`, then
+re-run `./setup`.
+
+**Expected result.** `command -v bun` resolves to Bun 1.4.2 or newer and
+`./setup` completes.
+
+<a id="setup-bun-path-missing"></a>
+### `SETUP_BUN_PATH_MISSING: installed Bun <version> to ~/.local/share/gstack-bun/<version> and linked ~/.local/bin/bun, but ~/.local/bin is not on PATH.`
+
+**Meaning.** Setup installed and linked the verified Bun binary, but
+`~/.local/bin` is not on your shell's `PATH`. Because gstack's
+`#!/usr/bin/env -S bun` helpers and skills look up `bun` on `PATH`, setup
+does not report success and never edits shell profiles automatically.
+
+**What is kept.** The verified Bun binary stays installed at
+`~/.local/share/gstack-bun/<version>/` and linked at `~/.local/bin/bun`. To
+undo, delete those paths.
+
+**Fix.** Run the exact `export PATH=...` line printed by setup (and add it to
+your shell profile such as `~/.zshrc` or `~/.bashrc` if you want it in new
+shells), then re-run `./setup`:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+./setup
+```
+
+**Expected result.** `command -v bun` prints `~/.local/bin/bun`, fresh
+shells can run `#!/usr/bin/env -S bun` helpers, and `./setup` completes
+without re-downloading Bun.
+
+<a id="setup-bun-path-shadowed"></a>
+### `SETUP_BUN_PATH_SHADOWED: installed Bun <version> ..., but PATH still resolves bun to <other_path> (version <old>).`
+
+**Meaning.** Setup installed and linked the verified Bun binary into
+`~/.local/bin`, but an older `bun` binary appears earlier on `PATH`, so
+new shells would still run the older Bun. Setup never edits shell profiles
+automatically.
+
+**What is kept.** The verified Bun binary stays installed at
+`~/.local/share/gstack-bun/<version>/` and linked at `~/.local/bin/bun`. To
+undo, delete those paths.
+
+**Fix.** Put `~/.local/bin` ahead of the older directory on `PATH` (or
+upgrade/remove the older `bun`), then re-run `./setup`:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+./setup
+```
+
+**Expected result.** `command -v bun` resolves to `~/.local/bin/bun`
+reporting the installed version and `./setup` completes.
+
 <a id="auto-update-bun-too-old"></a>
 ### `gstack auto-update: update held (bun-too-old: found Bun <version> at <path>; gstack <version> needs <floor> or newer); nothing was installed or changed. Fix now: ...`
 
@@ -2255,11 +2466,15 @@ import again. Imports are idempotent, so a retry never records an answer twice.
 **Meaning.** The plan is missing at least one section the brief needs: `## Before → after`,
 `## Why it matters`, `## What caused this work`, `## Big decisions`, and `## ELI5` (alias
 `## In plain words`) on a run whose `gate.json` carries an `eli5` field (gstack 1.91.305 and
-later; older runs render as before). The brief still prints,
+later; older runs render as before). It is also missing when the plan leaves out something
+the owner asked for (a quote whose line is `choice`, a cut that drops a quote, or an
+`Asked for:` cut) and no gate item letters it, which happens when the plan was edited after
+its gate or the gate was written by hand. The brief still prints,
 but it opens with "Not ready for approval" and has no reply invitation. Exit 1.
 
 **Fix.** Add the named sections to the plan (`gstack-autoplan revise --plan <file>` if
-the run is reviewing it) and render again. `--allow-incomplete` exits 0 for a preview,
+the run is reviewing it) and render again. For a missing lettered choice, revise the run
+so the gate is rebuilt from the current plan. `--allow-incomplete` exits 0 for a preview,
 but the text still says it is not ready.
 
 <a id="captain-brief-will-reopen"></a>
@@ -2395,7 +2610,7 @@ whose Plan line differs from the PR body's current line.
 <a id="first-use-play-spec-incomplete"></a>
 ### `gstack-first-use start: ... (FIRST_USE_PLAY_SPEC_INCOMPLETE)`
 
-**Meaning.** The play spec JSON misses one of the ten parts every ask to play or try a build carries (links, device and setup with its `target`, what it is, how to start with its numbered `steps`, controls, how long, what we want to learn, how to report back, known quirks, reply word), or a step writes on the owner's real setup with no `approved_write` naming his approval, or a web build's `full_house` is missing, malformed, or names a state or waiver file that can't be read or parsed (paths are relative to the play spec). The line names each missing part and field. Exit 3. **Fix.** Fill them in ([first-use-check.md](first-use-check.md#play-spec)); "none" is a fine value for known quirks and for a step's writes. Run a step that writes on a realistic copy, or get the owner's lettered approval for that write first.
+**Meaning.** The play spec JSON misses one of the ten parts every ask to play or try a build carries (links, device and setup with its `target`, what it is, how to start with its numbered `steps`, controls, how long, what we want to learn, how to report back, known quirks, reply word), or a step writes on the owner's real setup with no `approved_write` naming his approval, or the spec has no `task` (one user task finished start to finish) or not exactly one link marked `"install": true` (the route the owner gets this build from), or a link, the setup, how to start, a step, the task or the target names the machine running the check (`localhost`, a `.localhost` name, `127.x.x.x`, `0.0.0.0`, `[::1]`, `host.docker.internal`), a local substitute for the delivered build, or a web build's `full_house` is missing, malformed, or names a state or waiver file that can't be read or parsed (paths are relative to the play spec). The line names each missing part and field. Exit 3. **Fix.** Fill them in ([first-use-check.md](first-use-check.md#play-spec)); "none" is a fine value for known quirks and for a step's writes. Run a step that writes on a realistic copy, or get the owner's lettered approval for that write first. Point every link and step at the delivered build's own route: its deployed URL, its TestFlight or store invite, or its invite link.
 
 <a id="first-use-same-family"></a>
 ### `gstack-first-use start|record|predict: ... (FIRST_USE_SAME_FAMILY)`
@@ -2410,12 +2625,12 @@ whose Plan line differs from the PR body's current line.
 <a id="first-use-record-invalid"></a>
 ### `gstack-first-use: ... (FIRST_USE_RECORD_INVALID)`
 
-**Meaning.** A value or file is invalid: a bad `--commit`, `--platform`, `--step`, `--verdict`, `--line` or score, missing `--holding` or `--holding-defects`, an ios or android `start` without `--phone-build <id>` (the 26-character id of Capy's mobile build of `--commit`, which is what the cloud phone installs; a TestFlight or store number can't be installed there), an `--account`, `--target` or `--device-class` that isn't the run's owner-equivalent audience and target, a run directory outside the record root, evidence that is not a screenshot, short video or terminal capture (or is empty, a link, or over 100 MB), an unreadable manifest, a schema-1 run from before the try-it steps were checked, an ios or android run started before `--phone-build` existed, or a second prediction on a run. Exit 1. **Fix.** Correct the value. Run files are written once; to redo a check, or to continue from a schema-1 run or an older phone run, start a new run (with `--phone-build` for a phone).
+**Meaning.** A value or file is invalid: a bad `--commit`, `--platform`, `--step`, `--verdict`, `--line` or score, missing `--holding` or `--holding-defects`, an ios or android `start` without `--phone-build <id>` (the 26-character id of Capy's mobile build of `--commit`, which is what the cloud phone installs; a TestFlight or store number can't be installed there), an `--account`, `--target` or `--device-class` that isn't the run's owner-equivalent audience and target, a run directory outside the record root, evidence that is not a screenshot, short video or terminal capture (or is empty, a link, or over 100 MB), a `--deploy` that names the machine running the check (`localhost:3000`, say), an unreadable manifest, a schema-1 run from before the try-it steps were checked, a schema-2 run from before the install link and the one user task were checked, an ios or android run started before `--phone-build` existed, or a second prediction on a run. Exit 1. **Fix.** Correct the value. Run files are written once; to redo a check, or to continue from a schema-1 or schema-2 run or an older phone run, start a new run (with `--phone-build` for a phone).
 
 <a id="first-use-refused"></a>
 ### `gstack-first-use check|message: ... (FIRST_USE_REFUSED)`
 
-**Meaning.** The build has not cleared its first-use check, so `message` prints no try-it message and `check` prints no `FIRST_USE: pass` line. The detail lists every reason: `build_mismatch`, `source_changed` (the day-one rows or the owner's quotes changed), `source_missing`, `try_text_changed`, `step_<n>_not_played`, `step_<n>_broken`, `step_<n>_wrong`, `step_<n>_needs_lookup` (the step asks the owner for something an agent could look up or do), `step_<n>_thin` (only for a day-one action, which comes from the owner's words), `step_<n>_evidence_stale`, `link_unchecked`, `link_down`, `link_stale` (over 15 minutes old), `no_predicted_score`, `record_unreadable`, and for a play spec with crowded screens `full_house_unchecked` (no layout receipt for this build and these frozen state and waiver files), `full_house_open` (cut-off or overlapping text at the declared limits) and `full_house_incomplete` (a state or viewport wasn't measured; the reason names its app-profile code). Exit 3. **Fix.** Fix the build or the step and replay it, rerun `links` right before sending, run `gstack-first-use layout --run <dir>` after fixing a crowded screen, or start a new run for a new build, changed day-one rows or changed quotes.
+**Meaning.** The build has not cleared its first-use check, so `message` prints no try-it message and `check` prints no `FIRST_USE: pass` line. The detail lists every reason: `build_mismatch`, `source_changed` (the day-one rows or the owner's quotes changed), `source_missing`, `try_text_changed`, `step_<n>_not_played`, `step_<n>_broken`, `step_<n>_wrong`, `step_<n>_needs_lookup` (the step asks the owner for something an agent could look up or do), `step_<n>_thin` (only for a day-one action, which comes from the owner's words, or the one user task, which must finish start to finish), `step_<n>_evidence_stale`, `link_unchecked`, `link_down`, `link_stale` (over 15 minutes old), `no_predicted_score`, `record_unreadable`, and for a play spec with crowded screens `full_house_unchecked` (no layout receipt for this build and these frozen state and waiver files), `full_house_open` (cut-off or overlapping text at the declared limits) and `full_house_incomplete` (a state or viewport wasn't measured; the reason names its app-profile code). Exit 3. **Fix.** Fix the build or the step and replay it, rerun `links` right before sending, run `gstack-first-use layout --run <dir>` after fixing a crowded screen, or start a new run for a new build, changed day-one rows or changed quotes.
 
 ## /gstack-ship token budget and fresh-context handoffs (gstack-ship-budget)
 
@@ -3145,6 +3360,34 @@ Bypass once: `GSTACK_REDACT_PREPUSH=skip git push`.
 If the URL is a reviewed, public dev-only value, list it in
 [`.gstack-redact-allowlist`](#redact-allowlist).
 
+<a id="redact-basic-auth-reserved-host"></a>
+### `creds.basic_auth_url` HIGH on a test URL whose host is `localhost`, an IP or a made-up name
+
+**Meaning.** A password in an `http://` or `https://` URL is exempt only when
+the host is a name RFC 2606 and RFC 6761 reserve for documentation and
+testing (`example`, `example.com`,
+`example.net`, `example.org` and their subdomains, `*.test`, `*.invalid`,
+any case, optional port), or when the URL is the literal documentation form
+`user:pass@host` (optionally `:port`). `localhost`, `*.localhost`, IP
+addresses and every other name still block, because local and staging
+passwords are often real. A URL with a second `@` or a `\` after the host
+also blocks: a parser can send it to a different host than the one it names.
+So does a `\`, `?` or `#` in the user or password, and a host followed by a
+tab or a line break and more host text. After a closing quote, the URL counts
+as finished only before `,` `;` `:`, a closing bracket, a space and a word, a
+line comment or the end of the line; anything else (`+`, `.replace(...)`, a
+second literal, a block comment) may join it to more text, so it blocks
+(#4909). A bare URL in a `.env` or YAML file ends at the line break. An exempt URL is still reported, as the LOW finding
+`creds.basic_auth_url_reserved_host`, so output that gstack masks finding by
+finding (telemetry error text, published PR text) keeps masking it; LOW
+findings never block a push or pregate.
+
+**Fix.** Put fake credentials in fixtures on a reserved host, for example
+`proxy.example:8080` or `svc.test`. If the credential is real, rotate it.
+A reviewed fixture that must use another host goes in the policy's
+`allowlist` ([docs/pregate.md](pregate.md#allowlist)) or in
+[`.gstack-redact-allowlist`](#redact-allowlist).
+
 <a id="redact-allowlist"></a>
 ### `.gstack-redact-allowlist (<n> entries) suppressed <m> finding(s) in this push`
 
@@ -3629,6 +3872,28 @@ applied; the unparsed tokens are listed.
 **Fix.** Reply with `rec` (alias `all`), with `rec except <tokens>`, with
 `<id><option>` tokens (`d3b uc1a`), or with `as-is` (the plan as written). A
 bare `yes` or `no` is ambiguous across multi-option items and is never guessed.
+
+<a id="choice-id-mismatch"></a>
+### `CHOICE_ID_MISMATCH`
+
+**Meaning.** The reply starts with a choice id (`ui-craft-7f2a: A1 B2`) that
+belongs to a different ask. Letters A, B and C repeat across asks, so the id is
+what says which ask a pasted line answers; nothing was applied. The message
+names the id this ask expects and the one received.
+
+**Fix.** Answer with the line copied from this ask's page or brief, or send the
+reply to the ask whose id it names. A reply with no id still parses as before.
+
+<a id="choice-page-leak"></a>
+### `CHOICE_PAGE_LEAK`
+
+**Meaning.** `gstack-choice-page build --blind` found an option's `source` or
+`label`, or a `leak_terms` entry, in the page it built, so the page was not
+written. A blind page must not say which system made which option.
+
+**Fix.** Take the name out of the spec's titles, context and option bodies, or
+build a labelled page without `--blind`. Strip image metadata yourself before a
+blind image comparison; the check reads text, not image bytes.
 
 <a id="answer-by-required"></a>
 ### `ANSWER_BY_REQUIRED`
@@ -4819,7 +5084,24 @@ included), rerun. Not downgradable. A benign finding (a dummy token, a run id
 read as a phone number, a vendor's public key) is named in the policy's
 `allowlist` by finding id or non-secret category with a path glob or an
 anchored pattern and a reason ([docs/pregate.md](pregate.md#allowlist));
-`env.value`, the whole `secret` category and `engine.*` never.
+`env.value`, the whole `secret` category and `engine.*` never. A vendored file
+is pinned by its SHA-256 instead ([docs/pregate.md](pregate.md#allowlist-pins)); when a
+row says a pin did not apply, the file changed or could not be trusted: re-pin it
+with `gstack-pregate pin` and land the entry on the base branch first, or fix the
+reason the row names.
+
+<a id="pregate-pin-refused"></a>
+### `PREGATE_PIN_REFUSED`
+
+**Meaning.** `gstack-pregate pin` would not print a pin entry: a named file is
+outside the repository, untracked, edited but not committed, flagged
+assume-unchanged or skip-worktree, converted by `.gitattributes`, not a plain
+file, or it holds a configured credential's value (`env.value`), a scanner
+refusal, or a provider-format key or private key not named with `--accept`.
+
+**Fix.** Do what the detail names: commit the file, clear the flag or the
+conversion, remove a real credential, or, for a placeholder or test key you
+have read, rerun with `--accept <id>` ([docs/pregate.md](pregate.md#allowlist-pins)).
 
 <a id="pregate-strays"></a>
 ### `PREGATE_STRAYS`
@@ -5409,20 +5691,25 @@ kappa between the hand labels and the judge below the preregistered bar (at
 least 0.6). With `per-arm: yes` in `## Scoring`, it also refuses a label row
 with no `arm`, rows naming an arm not in `## Arms`, an arm with no rows, or
 any arm whose own kappa is below the bar (its `JUDGE_ARM:` line). When
-`labels-by:` names a third-family model (R126, code judges only), it also
-refuses a missing `--anchors` file, anchor ids or expected answers that
-don't hash to the plan's `anchors-digest:`, an anchor count other than the
-frozen `anchors:` count, an anchor id that is also a label row, or fewer
-right answers than `anchor-pass:` (its `JUDGE_ANCHORS:` line). Until it passes,
-the judge's numbers do not count.
+`labels-by:` names a third-family model or a `panel <provider/model>, ...`
+(R126, code judges only), it also refuses a missing `--anchors` file, anchor
+ids or expected answers that don't hash to the plan's `anchors-digest:`, an
+anchor count other than the frozen `anchors:` count, an anchor id that is also
+a label row, fewer right answers than `anchor-pass:` (its `JUDGE_ANCHORS:`
+line), or for a panel fewer than 3 provider families left after excluding the
+judge's family (2 for plans frozen before 2026-12-01), a router-prefixed model
+without a recognizable provider family, the same model listed through multiple
+routes, a missing vote on any row, or more than 15% can't-tell rows (20% for
+plans frozen before 2026-12-01; its `JUDGE_PANEL:` line). Until it passes, the judge's numbers do not
+count.
 
 **Fix.** Label outputs by hand from development or calibration rows, never
 held-out ones, as JSONL rows `{"id", "human", "judge"}` (plus `"arm"` with
 `per-arm: yes`), covering every kind of output the judge scores and every
 arm, and pass the file with `--labels`. For a judge that grades code, the
-labels may come from the third-family `labels-by:` model instead: pass its
-answers on the frozen known-answer anchors as `{"id", "expected", "label"}`
-rows with `--anchors`. A labeller that misses its pass line is replaced by
+labels may come from the third-family `labels-by:` model or `panel` instead:
+pass its answers on the frozen known-answer anchors as `{"id", "expected", "label"}`
+rows (or with `"votes": {"<model>": "<label>"}` for a panel) with `--anchors`. A labeller that misses its pass line is replaced by
 another third family or by people; its labels never count. A judge below
 its bar is replaced or its prompt fixed and relabelled; the bar is not
 lowered. The rule is in
@@ -5439,8 +5726,9 @@ agreed with its labels" assumes people made them.
 **Fix.** Add the line `judge checked against <model>, a third model, not
 against people` to the results file, with the `labels-by:` model (for
 example `judge checked against google/gemini-4-neon, a third model, not
-against people`). `judge --check` prints the exact line as
-`JUDGE_RESULTS_LINE:`. The rule is in
+against people`), or for a `labels-by: panel` plan, `judge checked against a
+model panel (<models>), one vote per provider family, not against people`.
+`judge --check` prints the exact line as `JUDGE_RESULTS_LINE:`. The rule is in
 [docs/TESTING_INTERNALS.md](TESTING_INTERNALS.md#result-checks).
 
 <a id="eval-report-unplanted-zero"></a>
@@ -5470,6 +5758,26 @@ must be read side by side.
 **Fix.** Add an `answer-only` column to the same table, counting failures by
 the grader's rule on the final answer alone, and report both readings. The
 rule is in [docs/TESTING_INTERNALS.md](TESTING_INTERNALS.md#result-checks).
+
+<a id="eval-stage0-unproven"></a>
+### `EVAL_STAGE0_UNPROVEN`
+
+**Meaning.** `gstack-eval-plan prereg --check` (or `results --check`) read a
+counted run paid $500 or more whose `## Stage 0` section is missing or fails:
+the smoke check cost $25 or more, the part under test was used without being
+told to on fewer than 50% of its tasks, the arm without the change already
+passed 75% or more, or the `run:` file is missing, unreadable or disagrees
+with the section. A plan frozen before the check's start date gets the same
+lines as `PREREG_WARN:` warnings instead.
+
+**Fix.** Run a smoke check under $25 before freezing the plan, write its
+result as JSON (`{"spent_usd", "activation_pct", "baseline_pct", "tasks"}`)
+beside the plan (`run:` is a relative path inside the plan's repository, or
+its folder outside one), and add `## Stage 0` with `spent:`, `activation:`,
+`baseline:`, `tasks:` and `run:`. When activation is low, fix how the skill
+is found or pick tasks where it applies; when the baseline is high, pick harder
+tasks. Never lower the bars. The rule is in
+[docs/TESTING_INTERNALS.md](TESTING_INTERNALS.md#eval-loop-checks).
 
 <a id="eval-quick-look-no-number"></a>
 ### `EVAL_QUICK_LOOK_NO_NUMBER`
