@@ -388,6 +388,7 @@ _ORIGIN_URL=""
 [ "$LOCAL_HEAD" != "none" ] && _ORIGIN_URL="$(git -C "$GSTACK_DIR" remote get-url origin 2>/dev/null || true)"
 if [ -n "$_ORIGIN_URL" ] && [ "$(_urlkey "$_ORIGIN_URL")" != "$(_urlkey "$REMOTE_REPO")" ]; then
   _HIGHER="$(printf '%s\n%s\n' "$LOCAL" "$REMOTE" | sort -V | tail -1)"
+  [ "${_HIGHER#CHECK_FAILED}" = "$_HIGHER" ] || { echo "$_HIGHER"; exit 0; }
   if [ "$LOCAL" = "$REMOTE" ] || [ "$_HIGHER" != "$REMOTE" ]; then
     if [ -n "$(git -C "$GSTACK_DIR" for-each-ref --count=1 --format=x --contains "$LOCAL_HEAD" refs/remotes/origin 2>/dev/null || true)" ]; then
       _write_cache "UP_TO_DATE $LOCAL"

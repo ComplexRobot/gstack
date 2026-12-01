@@ -5,8 +5,8 @@
  * and the GitHub compare API is never asked. Real git fixtures: a bare
  * upstream.git (plays the compared repo) and a bare fork.git (the checkout's
  * origin), the SHA-pinned raw VERSION and the compare API served from file://
- * fixtures. A git shim on PATH logs every fetch, pull or merge (the check never
- * fetches); a curl shim logs every request so "no compare request" is proven,
+ * fixtures. A git shim on PATH logs every call with a fetch, pull or merge argument,
+ * also behind -C (the check never fetches); a curl shim logs every request so "no compare request" is proven,
  * with the non-fork case as the positive control.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
@@ -83,7 +83,7 @@ beforeEach(() => {
   for (const d of [fx.gstack, fx.state, fx.raw, fx.compare, path.join(root, 'shim'), path.join(fx.gstack, 'bin')]) fs.mkdirSync(d, { recursive: true });
   const realGit = sh(root, 'command -v git');
   const realCurl = sh(root, 'command -v curl');
-  fs.writeFileSync(path.join(root, 'shim', 'git'), '#!/usr/bin/env bash\ncase "$1" in fetch|pull|merge) echo "git $*" >> "' + fx.gitLog + '" ;; esac\nexec "' + realGit + '" "$@"\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(root, 'shim', 'git'), '#!/usr/bin/env bash\nfor a in "$@"; do case "$a" in fetch|pull|merge) echo "git $*" >> "' + fx.gitLog + '"; break;; esac; done\nexec "' + realGit + '" "$@"\n', { mode: 0o755 });
   fs.writeFileSync(path.join(root, 'shim', 'curl'), '#!/usr/bin/env bash\necho "$*" >> "' + fx.curlLog + '"\nexec "' + realCurl + '" "$@"\n', { mode: 0o755 });
   for (const name of ['gstack-config', 'gstack-egress-lib.sh', 'gstack-state-root.sh', 'gstack-egress-receipt']) fs.symlinkSync(path.join(ROOT, 'bin', name), path.join(fx.gstack, 'bin', name));
   fs.writeFileSync(path.join(fx.gstack, 'VERSION'), '1.0.0\n');
@@ -127,6 +127,22 @@ describe('fork mode: upstream VERSION decides, HEAD must be on origin', () => {
     expect(run(['--force']).stdout).toBe('');
     expect(cache()[0]).toBe('UP_TO_DATE 1.0.0');
     expect(compareRequests()).toEqual([]);
+  });
+
+  test('the git shim sees a fetch behind -C', () => {
+    const r = spawnSync('git', ['-C', fx.gstack, 'fetch', '--dry-run', 'origin'], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, ...fx.env, PATH: path.join(fx.root, 'shim') + ':' + process.env.PATH } });
+    expect(r.status).toBe(0);
+    expect(fs.readFileSync(fx.gitLog, 'utf8')).toContain('fetch');
+    fs.rmSync(fx.gitLog);
+  });
+
+  test('a failing version sort prints the crashed line, never up to date', () => {
+    const realSort = sh(fx.root, 'command -v sort');
+    fs.writeFileSync(path.join(fx.root, 'shim', 'sort'), '#!/usr/bin/env bash\nfor a in "$@"; do [ "$a" = "-V" ] && exit 1; done\nexec "' + realSort + '" "$@"\n', { mode: 0o755 });
+    serveVersion(tipB(), '1.0.1');
+    expect(run().stdout).toStartWith('CHECK_FAILED gstack-update-check crashed');
+    const f = path.join(fx.state, 'last-update-check');
+    if (fs.existsSync(f)) expect(fs.readFileSync(f, 'utf8').split('\n')[0]).not.toStartWith('UP_TO_DATE');
   });
 
   test('upstream VERSION higher prints UPGRADE_AVAILABLE whether HEAD is pushed or not', () => {
