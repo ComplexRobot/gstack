@@ -379,6 +379,30 @@ if ! echo "$REMOTE" | grep -qE '^[0-9]+\.[0-9.]+$'; then
   exit 0
 fi
 
+# ─── Fork mode: version-only, push-gated ─────────────────────
+# origin is not REMOTE_REPO: this checkout is a fork. Upstream's VERSION alone
+# decides an upgrade; the compare API is never asked (a fork always diverges).
+# "Up to date" also needs HEAD on origin, tested on local refs only (no fetch).
+_urlkey() { printf '%s' "$1" | sed -E 's#^[A-Za-z][A-Za-z0-9+.-]*://##; s#^[^/@]*@##; s#^([^/:]+):#\1/#; s#/+$##; s#\.git$##; s#/+$##' | tr 'A-Z' 'a-z'; }
+_ORIGIN_URL=""
+[ "$LOCAL_HEAD" != "none" ] && _ORIGIN_URL="$(git -C "$GSTACK_DIR" remote get-url origin 2>/dev/null || true)"
+if [ -n "$_ORIGIN_URL" ] && [ "$(_urlkey "$_ORIGIN_URL")" != "$(_urlkey "$REMOTE_REPO")" ]; then
+  _HIGHER="$(printf '%s\n%s\n' "$LOCAL" "$REMOTE" | sort -V | tail -1)"
+  [ "${_HIGHER#CHECK_FAILED}" = "$_HIGHER" ] || { echo "$_HIGHER"; exit 0; }
+  if [ "$LOCAL" = "$REMOTE" ] || [ "$_HIGHER" != "$REMOTE" ]; then
+    if [ -n "$(git -C "$GSTACK_DIR" for-each-ref --count=1 --format=x --contains "$LOCAL_HEAD" refs/remotes/origin 2>/dev/null || true)" ]; then
+      _write_cache "UP_TO_DATE $LOCAL"
+    else
+      _ORIGIN_SHOWN="$(_display_url "$_ORIGIN_URL" | tr -d '\r\n')"
+      _write_cache "CHECK_FAILED $LOCAL $_ORIGIN_SHOWN lacks ${LOCAL_HEAD:0:12} unpushed"
+      if [ "$FORCE" = "1" ]; then
+        echo "CHECK_FAILED this fork checkout (${LOCAL_HEAD:0:12}) is not on origin ($_ORIGIN_SHOWN): push it, then re-run — update status UNKNOWN, not up-to-date"
+      fi
+    fi
+    exit 0
+  fi
+fi
+
 NEW="$REMOTE"
 if [ "$LOCAL" = "$REMOTE" ]; then
   # Equal VERSION: main may still have moved past this checkout without a
